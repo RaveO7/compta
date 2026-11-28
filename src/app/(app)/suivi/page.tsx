@@ -23,6 +23,7 @@ import {
   libellePeriode,
   statutBoutique,
 } from "@/lib/periode";
+import { exporterFicheStock } from "@/lib/fiche-stock-pdf";
 
 type Boutique = {
   id: number;
@@ -618,14 +619,30 @@ export default function SuiviPage() {
           {formatMois(mois)} — {boutique?.nom}
           {boutique && ` · ${libellePeriode(boutique)}`}
         </p>
-        <input
-          type="search"
-          className="input max-w-xs"
-          value={recherche}
-          onChange={(e) => setRecherche(e.target.value)}
-          placeholder="Rechercher un article ou une référence…"
-          aria-label="Rechercher un article ou une référence"
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="search"
+            className="input max-w-xs"
+            value={recherche}
+            onChange={(e) => setRecherche(e.target.value)}
+            placeholder="Rechercher un article ou une référence…"
+            aria-label="Rechercher un article ou une référence"
+          />
+          <button
+            className="btn btn-secondary"
+            disabled={chargement || !boutique || totalEnvoye === 0}
+            title={
+              totalEnvoye === 0
+                ? "Aucun article envoyé ce mois-ci"
+                : "Fiche de stock des articles envoyés (Article, Prix unit., Envoyé)"
+            }
+            onClick={() =>
+              boutique && exporterFicheStock(boutique.nom, mois, lignes)
+            }
+          >
+            Exporter en PDF
+          </button>
+        </div>
       </div>
 
       {chargement ? (
