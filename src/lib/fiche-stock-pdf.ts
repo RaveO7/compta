@@ -34,7 +34,7 @@ export async function exporterFicheStock(
   const libelleMois = formatMois(mois);
 
   doc.setFontSize(16);
-  doc.text("Fiche de stock envoyé", 14, 18);
+  doc.text("Fiche de stock", 14, 18);
   doc.setFontSize(11);
   doc.text(texte(`Boutique : ${boutique}`), 14, 27);
   doc.text(texte(`Mois : ${libelleMois}`), 14, 33);

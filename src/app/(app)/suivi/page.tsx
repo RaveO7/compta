@@ -439,6 +439,23 @@ export default function SuiviPage() {
       <PageHeader
         titre="Suivi mensuel"
         sousTitre="Saisissez les quantités envoyées et vendues, par boutique et par mois. Les modifications sont enregistrées automatiquement."
+        action={
+          <button
+            className="btn btn-secondary"
+            disabled={chargement || !boutique || totalEnvoye === 0}
+            title={
+              totalEnvoye === 0
+                ? "Aucun article envoyé ce mois-ci"
+                : "Télécharger la fiche de stock du mois (Article, Prix unit., Envoyé) à transmettre à la boutique"
+            }
+            onClick={() =>
+              boutique && exporterFicheStock(boutique.nom, mois, lignes)
+            }
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14" /></svg>
+            Fiche de stock (PDF)
+          </button>
+        }
       />
 
       {/* Barre de sélection */}
@@ -619,30 +636,14 @@ export default function SuiviPage() {
           {formatMois(mois)} — {boutique?.nom}
           {boutique && ` · ${libellePeriode(boutique)}`}
         </p>
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            type="search"
-            className="input max-w-xs"
-            value={recherche}
-            onChange={(e) => setRecherche(e.target.value)}
-            placeholder="Rechercher un article ou une référence…"
-            aria-label="Rechercher un article ou une référence"
-          />
-          <button
-            className="btn btn-secondary"
-            disabled={chargement || !boutique || totalEnvoye === 0}
-            title={
-              totalEnvoye === 0
-                ? "Aucun article envoyé ce mois-ci"
-                : "Fiche de stock des articles envoyés (Article, Prix unit., Envoyé)"
-            }
-            onClick={() =>
-              boutique && exporterFicheStock(boutique.nom, mois, lignes)
-            }
-          >
-            Exporter en PDF
-          </button>
-        </div>
+        <input
+          type="search"
+          className="input max-w-xs"
+          value={recherche}
+          onChange={(e) => setRecherche(e.target.value)}
+          placeholder="Rechercher un article ou une référence…"
+          aria-label="Rechercher un article ou une référence"
+        />
       </div>
 
       {chargement ? (
