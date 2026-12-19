@@ -944,9 +944,9 @@ export default function MarchePage() {
                 <thead>
                   <tr>
                     <th>Article</th>
-                    <th className="text-right">Prix unit.</th>
-                    <th className="text-center">Vendu</th>
-                    <th className="text-right">CA</th>
+                    <th className="!text-right">Prix unit.</th>
+                    <th className="!text-center">Vendu</th>
+                    <th className="!text-right">CA</th>
                     <th></th>
                   </tr>
                 </thead>
@@ -990,7 +990,7 @@ export default function MarchePage() {
                               ))}
                             </div>
                           </td>
-                          <td>
+                          <td className="text-right">
                             <input
                               type="number"
                               onWheel={(e) => e.currentTarget.blur()}
@@ -1041,15 +1041,15 @@ export default function MarchePage() {
                             <p className="text-xs text-[var(--muted)]">{l.reference}</p>
                           )}
                         </td>
-                        <td>
+                        <td className="text-right">
                           <input
                             type="number"
                             onWheel={(e) => e.currentTarget.blur()}
                             step="0.01"
                             min="0"
                             // Largeur en style : .input (hors layer) impose 100 %
-                              style={{ width: "6rem" }}
-                              className="input !py-1.5 text-right ml-auto"
+                            style={{ width: "6rem" }}
+                            className="input !py-1.5 text-right ml-auto"
                             value={l.prixUnitaire}
                             onChange={(e) =>
                               majLigne(
@@ -1061,7 +1061,7 @@ export default function MarchePage() {
                             aria-label={`Prix unitaire de ${l.nom}`}
                           />
                         </td>
-                        <td>
+                        <td className="text-center">
                           <input
                             type="number"
                             onWheel={(e) => e.currentTarget.blur()}
@@ -1092,8 +1092,9 @@ export default function MarchePage() {
                   <tr className="font-semibold">
                     <td className="px-4 py-3">Total</td>
                     <td></td>
-                    <td className="text-center tabular-nums">{bilan.pieces}</td>
-                    <td className="text-right tabular-nums text-[var(--primary)]">
+                    {/* Même marge que les cellules du tableau, pour rester aligné */}
+                    <td className="px-4 py-3 text-center tabular-nums">{bilan.pieces}</td>
+                    <td className="px-4 py-3 text-right tabular-nums text-[var(--primary)]">
                       {formatMontant(bilan.ca)}
                     </td>
                     <td></td>
@@ -1157,8 +1158,8 @@ export default function MarchePage() {
                   <tr>
                     <th>Heure</th>
                     <th>Contenu</th>
-                    <th className="text-center">Pièces</th>
-                    <th className="text-right">Total</th>
+                    <th className="!text-center">Pièces</th>
+                    <th className="!text-right">Total</th>
                     <th></th>
                   </tr>
                 </thead>
