@@ -16,6 +16,7 @@ import {
 } from "@/components/DashboardCharts";
 import { montantCommission, montantLoyer } from "@/lib/frais";
 import { aujourdhui, lireDate } from "@/lib/periode";
+import { ventesMarchesParArticle } from "@/lib/marche-serveur";
 
 export const dynamic = "force-dynamic";
 
@@ -72,6 +73,7 @@ export default async function DashboardPage({
     aSansCategorie,
     fraisEnvois,
     entreesToutesCategories,
+    marches,
   ] = await Promise.all([
       prisma.entree.findMany({
         where: { article: filtreArticle },
@@ -102,6 +104,8 @@ export default async function DashboardPage({
             select: { boutiqueId: true, mois: true, vendu: true, prixUnitaire: true },
           })
         : Promise.resolve(null),
+      // Ventes sur les marchés (lots de stickers répartis par sticker)
+      ventesMarchesParArticle(),
     ]);
   const categories = categoriesDb
     .map((c) => c.categorie)
@@ -109,9 +113,11 @@ export default async function DashboardPage({
 
   const moisCourant = moisActuel();
 
-  // Totaux globaux
+  // Totaux globaux (boutiques + marchés)
   let caTotal = 0;
   let venduTotal = 0;
+  // Vendu en boutique seulement : base du stock en boutique et de l'écoulement
+  let venduBoutiques = 0;
   let envoyeTotal = 0;
   // Mois courant
   let caMois = 0;
@@ -119,7 +125,10 @@ export default async function DashboardPage({
   let envoyeMois = 0;
 
   // Agrégations
-  const parMoisMap = new Map<string, { ca: number; vendu: number; envoye: number }>();
+  const parMoisMap = new Map<
+    string,
+    { ca: number; vendu: number; envoye: number; venduBoutique: number }
+  >();
   const parBoutiqueMap = new Map<
     string,
     { ca: number; vendu: number; frais: number; materiel: number }
@@ -134,9 +143,10 @@ export default async function DashboardPage({
   let materielMois = 0;
   const moisAvecLoyer = new Set<string>();
   const parCategorieMap = new Map<string, { ca: number; vendu: number }>();
+  // vendu : en boutique ; venduMarches : sur les marchés
   const parArticleMap = new Map<
     string,
-    { ca: number; vendu: number; envoye: number }
+    { ca: number; vendu: number; envoye: number; venduMarches: number }
   >();
 
   // CA de chaque boutique par mois (toutes catégories), base des conditions de frais
@@ -166,6 +176,7 @@ export default async function DashboardPage({
     if (e.mois === moisCourant) materielMois += materiel;
     caTotal += ca;
     venduTotal += e.vendu;
+    venduBoutiques += e.vendu;
     envoyeTotal += e.envoye;
 
     if (e.mois === moisCourant) {
@@ -174,9 +185,10 @@ export default async function DashboardPage({
       envoyeMois += e.envoye;
     }
 
-    const pm = parMoisMap.get(e.mois) ?? { ca: 0, vendu: 0, envoye: 0 };
+    const pm = parMoisMap.get(e.mois) ?? { ca: 0, vendu: 0, envoye: 0, venduBoutique: 0 };
     pm.ca += ca;
     pm.vendu += e.vendu;
+    pm.venduBoutique += e.vendu;
     pm.envoye += e.envoye;
     parMoisMap.set(e.mois, pm);
 
@@ -198,7 +210,12 @@ export default async function DashboardPage({
     pc.vendu += e.vendu;
     parCategorieMap.set(nomCategorie, pc);
 
-    const pa = parArticleMap.get(e.article.nom) ?? { ca: 0, vendu: 0, envoye: 0 };
+    const pa = parArticleMap.get(e.article.nom) ?? {
+      ca: 0,
+      vendu: 0,
+      envoye: 0,
+      venduMarches: 0,
+    };
     pa.ca += ca;
     pa.vendu += e.vendu;
     pa.envoye += e.envoye;
@@ -218,13 +235,68 @@ export default async function DashboardPage({
     parBoutiqueMap.set(f.boutique.nom, pb);
   }
 
+  // Marchés : ventes (filtrées par catégorie) et inscriptions. Comme le
+  // loyer, l'inscription n'est pas rattachable à une catégorie.
+  const ventesMarches = marches.ventes.filter((v) =>
+    categorie === null
+      ? true
+      : categorie === SANS_CATEGORIE
+        ? v.articleId !== null && v.categorie === null
+        : v.categorie === categorie,
+  );
+  const ligneMarche = (nom: string) => {
+    const cle = `Marché · ${nom}`;
+    const pb = parBoutiqueMap.get(cle) ?? { ca: 0, vendu: 0, frais: 0, materiel: 0 };
+    parBoutiqueMap.set(cle, pb);
+    return pb;
+  };
+  if (!categorie)
+    for (const m of marches.marches) {
+      fraisTotal += m.prixInscription;
+      if (m.mois === moisCourant) fraisMois += m.prixInscription;
+      ligneMarche(m.nom).frais += m.prixInscription;
+    }
+  for (const v of ventesMarches) {
+    const materiel = v.quantite * v.coutUnitaire;
+    caTotal += v.ca;
+    venduTotal += v.quantite;
+    materielTotal += materiel;
+    if (v.mois === moisCourant) {
+      caMois += v.ca;
+      venduMois += v.quantite;
+      materielMois += materiel;
+    }
+    const pm = parMoisMap.get(v.mois) ?? { ca: 0, vendu: 0, envoye: 0, venduBoutique: 0 };
+    pm.ca += v.ca;
+    pm.vendu += v.quantite;
+    parMoisMap.set(v.mois, pm);
+
+    const pb = ligneMarche(v.marche);
+    pb.ca += v.ca;
+    pb.vendu += v.quantite;
+    pb.materiel += materiel;
+
+    const nomCategorie = v.categorie ?? "Sans catégorie";
+    const pc = parCategorieMap.get(nomCategorie) ?? { ca: 0, vendu: 0 };
+    pc.ca += v.ca;
+    pc.vendu += v.quantite;
+    parCategorieMap.set(nomCategorie, pc);
+
+    const pa = parArticleMap.get(v.nom) ?? { ca: 0, vendu: 0, envoye: 0, venduMarches: 0 };
+    pa.ca += v.ca;
+    pa.venduMarches += v.quantite;
+    parArticleMap.set(v.nom, pa);
+  }
+
   // Série des 12 derniers mois (chronologique)
   const serieMois = derniersMois(12)
     .reverse()
     .map((mois) => {
-      const d = parMoisMap.get(mois) ?? { ca: 0, vendu: 0, envoye: 0 };
+      const d = parMoisMap.get(mois) ?? { ca: 0, vendu: 0, envoye: 0, venduBoutique: 0 };
       return { mois, ...d };
     });
+  // Flux de stock en boutique : seules les ventes en boutique comptent
+  const serieFlux = serieMois.map((m) => ({ ...m, vendu: m.venduBoutique }));
 
   const parBoutique = [...parBoutiqueMap.entries()]
     .map(([nom, v]) => ({ nom, ...v }))
@@ -235,12 +307,13 @@ export default async function DashboardPage({
     .sort((a, b) => b.ca - a.ca);
 
   const topArticles = [...parArticleMap.entries()]
-    .map(([nom, v]) => ({ nom, ...v }))
+    .map(([nom, v]) => ({ nom, ca: v.ca, vendu: v.vendu + v.venduMarches }))
     .sort((a, b) => b.ca - a.ca)
     .slice(0, 5);
 
   // Stock restant par article (reste = envoyé - vendu), top par reste
   const stockArticles = [...parArticleMap.entries()]
+    .filter(([, v]) => v.envoye > 0 || v.vendu > 0)
     .map(([nom, v]) => ({
       nom,
       envoye: v.envoye,
@@ -250,11 +323,11 @@ export default async function DashboardPage({
     .sort((a, b) => b.reste - a.reste)
     .slice(0, 8);
 
-  const resteTotal = Math.max(0, envoyeTotal - venduTotal);
+  const resteTotal = Math.max(0, envoyeTotal - venduBoutiques);
   const tauxEcoulement =
-    envoyeTotal > 0 ? Math.round((venduTotal / envoyeTotal) * 100) : 0;
+    envoyeTotal > 0 ? Math.round((venduBoutiques / envoyeTotal) * 100) : 0;
 
-  const aucuneDonnee = entrees.length === 0;
+  const aucuneDonnee = entrees.length === 0 && ventesMarches.length === 0;
   const aDesCharges = fraisTotal > 0 || materielTotal > 0;
 
   const filtres = [
@@ -333,12 +406,12 @@ export default async function DashboardPage({
       {aDesCharges && (
         <div className="grid gap-4 grid-cols-2 lg:grid-cols-4 mb-6">
           <StatCard
-            titre="Frais boutiques"
+            titre="Frais de vente"
             valeur={`− ${formatMontant(fraisTotal)}`}
             sousTitre={
               categorie
-                ? "Commissions (hors loyers et envois)"
-                : "Loyers + commissions + envois"
+                ? "Commissions (hors loyers, envois et inscriptions)"
+                : "Loyers, commissions, envois, inscriptions"
             }
           />
           <StatCard
@@ -349,7 +422,7 @@ export default async function DashboardPage({
           <StatCard
             titre="Net total"
             valeur={formatMontant(caTotal - fraisTotal - materielTotal)}
-            sousTitre="CA − frais boutiques − matériel"
+            sousTitre="CA − frais de vente − matériel"
             accent
           />
           <StatCard
@@ -401,7 +474,7 @@ export default async function DashboardPage({
               <GraphiqueMensuel data={serieMois} />
             </div>
             <div className="card p-5">
-              <h2 className="font-semibold mb-1">CA par boutique</h2>
+              <h2 className="font-semibold mb-1">CA par boutique et marché</h2>
               <p className="text-sm text-[var(--muted)] mb-4">
                 Depuis le début (bleu : bénéfice, barre entière : CA)
               </p>
@@ -437,9 +510,9 @@ export default async function DashboardPage({
               sousTitre="Articles expédiés"
             />
             <StatCard
-              titre="Vendu total"
-              valeur={String(venduTotal)}
-              sousTitre="Articles vendus"
+              titre="Vendu en boutique"
+              valeur={String(venduBoutiques)}
+              sousTitre="Articles vendus en boutique"
             />
             <StatCard
               titre="Stock restant"
@@ -459,7 +532,7 @@ export default async function DashboardPage({
               <p className="text-sm text-[var(--muted)] mb-4">
                 12 derniers mois (quantités)
               </p>
-              <GraphiqueFluxStock data={serieMois} />
+              <GraphiqueFluxStock data={serieFlux} />
             </div>
             <div className="card p-5">
               <h2 className="font-semibold mb-1">Stock restant par article</h2>
@@ -499,12 +572,12 @@ export default async function DashboardPage({
             </div>
 
             <div className="card p-5">
-              <h2 className="font-semibold mb-4">Détail par boutique</h2>
+              <h2 className="font-semibold mb-4">Détail par boutique et marché</h2>
               <div className="table-wrap">
                 <table className="data">
                   <thead>
                     <tr>
-                      <th>Boutique</th>
+                      <th>Boutique / marché</th>
                       <th className="text-center">Vendus</th>
                       <th className="text-right">CA</th>
                       {aDesCharges && (

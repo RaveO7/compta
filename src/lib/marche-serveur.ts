@@ -137,3 +137,88 @@ export function bilanDe(
     m.prixInscription,
   );
 }
+
+// Une vente de marché ramenée à un article, pour les bilans (vue
+// d'ensemble, stock) : ventes à l'unité, et stickers des lots avec leur
+// part du prix du lot. Un lot sans sticker choisi garde son prix sans article.
+export type VenteMarcheArticle = {
+  marcheId: number;
+  marche: string;
+  mois: string; // "YYYY-MM" du début du marché
+  prixInscription: number;
+  articleId: number | null;
+  nom: string;
+  categorie: string | null;
+  coutUnitaire: number;
+  quantite: number;
+  ca: number;
+};
+
+export async function ventesMarchesParArticle(): Promise<{
+  ventes: VenteMarcheArticle[];
+  marches: { id: number; nom: string; mois: string; prixInscription: number }[];
+}> {
+  const article = { select: { id: true, nom: true, categorie: true, coutUnitaire: true } };
+  const marches = await prisma.marche.findMany({
+    orderBy: { dateDebut: "asc" },
+    include: {
+      ventes: { where: { quantite: { gt: 0 } }, include: { article } },
+      lots: { include: { sticker1: article, sticker2: article, sticker3: article } },
+    },
+  });
+  const ventes: VenteMarcheArticle[] = [];
+  for (const m of marches) {
+    const base = {
+      marcheId: m.id,
+      marche: m.nom,
+      mois: m.dateDebut.toISOString().slice(0, 7),
+      prixInscription: m.prixInscription,
+    };
+    for (const v of m.ventes)
+      ventes.push({
+        ...base,
+        articleId: v.articleId,
+        nom: v.article.nom,
+        categorie: v.article.categorie,
+        coutUnitaire: v.article.coutUnitaire,
+        quantite: v.quantite,
+        ca: v.quantite * v.prixUnitaire,
+      });
+    for (const lot of m.lots) {
+      const stickers = [lot.sticker1, lot.sticker2, lot.sticker3].filter(
+        (s): s is NonNullable<typeof s> => s !== null,
+      );
+      if (stickers.length === 0) {
+        ventes.push({
+          ...base,
+          articleId: null,
+          nom: `Lot de ${TAILLE_LOT} stickers`,
+          categorie: null,
+          coutUnitaire: 0,
+          quantite: 0,
+          ca: lot.prix,
+        });
+        continue;
+      }
+      for (const s of stickers)
+        ventes.push({
+          ...base,
+          articleId: s.id,
+          nom: s.nom,
+          categorie: s.categorie,
+          coutUnitaire: s.coutUnitaire,
+          quantite: 1,
+          ca: lot.prix / stickers.length,
+        });
+    }
+  }
+  return {
+    ventes,
+    marches: marches.map((m) => ({
+      id: m.id,
+      nom: m.nom,
+      mois: m.dateDebut.toISOString().slice(0, 7),
+      prixInscription: m.prixInscription,
+    })),
+  };
+}

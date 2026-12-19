@@ -20,6 +20,7 @@ type Ligne = {
   parMois: Record<string, Cellule>;
   totalEnvoye: number;
   totalVendu: number;
+  venduMarches: number;
   reste: number;
   ca: number;
 };
@@ -27,7 +28,14 @@ type Bilan = {
   mois: string[];
   lignes: Ligne[];
   totauxParMois: Record<string, Cellule>;
-  totalGeneral: { envoye: number; vendu: number; reste: number; ca: number };
+  totalGeneral: {
+    envoye: number;
+    vendu: number;
+    reste: number;
+    marches: number;
+    ca: number;
+  };
+  avecMarches: boolean;
 };
 type LigneMatrice = {
   articleId: number;
@@ -129,7 +137,9 @@ export default function StockPage() {
 
       {/* Cartes de synthèse */}
       {bilan && (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-5">
+        <div
+          className={`grid grid-cols-2 gap-4 mb-5 ${bilan.avecMarches ? "lg:grid-cols-5" : "lg:grid-cols-4"}`}
+        >
           <div className="card p-4">
             <p className="text-xs text-[var(--muted)] font-medium uppercase">
               Total envoyé
@@ -140,12 +150,22 @@ export default function StockPage() {
           </div>
           <div className="card p-4">
             <p className="text-xs text-[var(--muted)] font-medium uppercase">
-              Total vendu
+              Vendu en boutique
             </p>
             <p className="text-2xl font-bold tabular-nums mt-1">
               {bilan.totalGeneral.vendu}
             </p>
           </div>
+          {bilan.avecMarches && (
+            <div className="card p-4">
+              <p className="text-xs text-[var(--muted)] font-medium uppercase">
+                Vendu sur les marchés
+              </p>
+              <p className="text-2xl font-bold tabular-nums mt-1">
+                {bilan.totalGeneral.marches}
+              </p>
+            </div>
+          )}
           <div className="card p-4">
             <p className="text-xs text-[var(--muted)] font-medium uppercase">
               Reste en boutique
@@ -302,7 +322,10 @@ export default function StockPage() {
                       {formatMoisCourt(m)}
                     </th>
                   ))}
-                <th colSpan={4} className="text-center border-l-2 border-[var(--primary)]">
+                <th
+                  colSpan={bilan.avecMarches ? 5 : 4}
+                  className="text-center border-l-2 border-[var(--primary)]"
+                >
                   Totaux
                 </th>
               </tr>
@@ -316,6 +339,14 @@ export default function StockPage() {
                 <th className="text-center border-l-2 border-[var(--primary)]">Envoyé</th>
                 <th className="text-center">Vendu</th>
                 <th className="text-center">Reste</th>
+                {bilan.avecMarches && (
+                  <th
+                    className="text-center"
+                    title="Vendu sur les marchés (lots de stickers compris) : ne sort pas du stock en boutique"
+                  >
+                    Marchés
+                  </th>
+                )}
                 <th className="text-right">CA</th>
               </tr>
             </thead>
@@ -371,6 +402,11 @@ export default function StockPage() {
                       {l.reste}
                     </span>
                   </td>
+                  {bilan.avecMarches && (
+                    <td className="text-center tabular-nums font-medium">
+                      {l.venduMarches || <span className="text-[var(--muted)]">—</span>}
+                    </td>
+                  )}
                   <td className="text-right tabular-nums font-semibold">
                     {formatMontant(l.ca)}
                   </td>
@@ -403,6 +439,11 @@ export default function StockPage() {
                 <td className="text-center tabular-nums text-[var(--warning)]">
                   {bilan.totalGeneral.reste}
                 </td>
+                {bilan.avecMarches && (
+                  <td className="text-center tabular-nums">
+                    {bilan.totalGeneral.marches}
+                  </td>
+                )}
                 <td className="text-right tabular-nums text-[var(--primary)]">
                   {formatMontant(bilan.totalGeneral.ca)}
                 </td>
@@ -418,6 +459,8 @@ export default function StockPage() {
         <span className="text-[var(--success)] font-medium">vendu</span>. Le{" "}
         <span className="text-[var(--warning)] font-medium">reste</span> est le
         cumul (total envoyé − total vendu) depuis le début.
+        {bilan?.avecMarches &&
+          " Les ventes sur les marchés ne sortent pas du stock en boutique : elles comptent dans le CA et dans la colonne Marchés."}
       </p>
     </div>
   );
