@@ -35,6 +35,11 @@ export function estSticker(categorie: string | null): boolean {
   return !!categorie && normaliser(categorie).includes("sticker");
 }
 
+// Pack de stickers (« Pack Stickers Chat ») : vendu tel quel, pas dans un lot
+export function estPack(nom: string): boolean {
+  return /\bpack\b/.test(normaliser(nom));
+}
+
 export type LigneVente = {
   quantite: number;
   prixUnitaire: number;
