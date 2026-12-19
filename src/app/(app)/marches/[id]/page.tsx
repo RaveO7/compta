@@ -121,7 +121,8 @@ export default function MarchePage() {
 
   // Tableaux : enregistrement automatique (comme le suivi mensuel)
   const [rechercheTableau, setRechercheTableau] = useState("");
-  const [seulementVendus, setSeulementVendus] = useState(false);
+  // Articles modifiés dans le tableau : leur ligne reste affichée même à 0
+  const [touchees, setTouchees] = useState<Set<number>>(new Set());
   const lignesRef = useRef<Ligne[]>([]);
   const lotsRef = useRef<Lot[]>([]);
   // clé ("a12" article, "l3" lot) -> version de la modification non enregistrée
@@ -249,6 +250,7 @@ export default function MarchePage() {
     );
     lignesRef.current = suivantes;
     setLignes(suivantes);
+    setTouchees((t) => (t.has(articleId) ? t : new Set(t).add(articleId)));
     marquer(`a${articleId}`);
   }
 
@@ -513,7 +515,8 @@ export default function MarchePage() {
   );
   const lignesTableau = lignes.filter(
     (l) =>
-      (!seulementVendus || l.quantite > 0 || enAttente.has(`a${l.articleId}`)) &&
+      // Une ligne apparaît dès que l'article est vendu
+      (l.quantite > 0 || touchees.has(l.articleId)) &&
       correspond(rechercheTableau, [l.nom, l.reference, l.categorie]),
   );
 
@@ -829,8 +832,9 @@ export default function MarchePage() {
           <div>
             <h2 className="font-semibold">Ventes à l&apos;unité</h2>
             <p className="text-sm text-[var(--muted)]">
-              Corrigez directement les quantités et les prix : les
-              modifications sont enregistrées automatiquement.
+              Une ligne s&apos;ajoute à chaque nouvel article vendu. Corrigez
+              directement les quantités et les prix : les modifications sont
+              enregistrées automatiquement.
             </p>
           </div>
           <div className="flex items-center gap-3" aria-live="polite">
@@ -855,14 +859,6 @@ export default function MarchePage() {
             placeholder="Rechercher un article ou une référence…"
             aria-label="Rechercher dans le tableau des ventes"
           />
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={seulementVendus}
-              onChange={(e) => setSeulementVendus(e.target.checked)}
-            />
-            Seulement les articles vendus
-          </label>
         </div>
         <div className="card table-wrap">
           <table className="data">
@@ -884,7 +880,9 @@ export default function MarchePage() {
               {lignesTableau.length === 0 && (
                 <tr>
                   <td colSpan={5} className="text-sm text-[var(--muted)]">
-                    Aucun article ne correspond.
+                    {piecesUnite === 0 && touchees.size === 0
+                      ? "Aucune vente pour l'instant : une ligne s'ajoute à chaque nouvel article vendu."
+                      : "Aucun article ne correspond."}
                   </td>
                 </tr>
               )}
