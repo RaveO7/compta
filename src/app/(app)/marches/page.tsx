@@ -92,13 +92,13 @@ export default function MarchesPage() {
             {marches.map((m) => (
               <div
                 key={m.id}
-                className={`card p-5 flex flex-col gap-3 ${statutMarche(m) === "termine" ? "opacity-80" : ""}`}
+                className={`card relative p-5 flex flex-col gap-3 cursor-pointer transition-colors hover:border-[var(--primary)] ${statutMarche(m) === "termine" ? "opacity-80" : ""}`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <Link
                       href={`/marches/${m.id}`}
-                      className="font-semibold truncate block hover:underline"
+                      className="font-semibold truncate block hover:underline after:absolute after:inset-0 after:rounded-[inherit]"
                     >
                       {m.nom}
                     </Link>
@@ -130,7 +130,7 @@ export default function MarchesPage() {
                   </dd>
                 </dl>
 
-                <div className="flex gap-2 mt-auto pt-2">
+                <div className="relative z-10 flex gap-2 mt-auto pt-2">
                   <Link
                     href={`/marches/${m.id}`}
                     className="btn btn-primary btn-sm flex-1"
