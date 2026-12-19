@@ -68,6 +68,7 @@ export async function GET(_request: Request, { params }: Params) {
     paniers: paniers.map((p) => ({
       id: p.id,
       creeLe: p.createdAt,
+      paiement: p.paiement,
       lignes: p.lignes,
       lots: p.lots.map((l) => l.id),
     })),

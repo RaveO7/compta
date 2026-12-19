@@ -46,7 +46,8 @@ export async function PUT(request: Request, { params }: Params) {
 // Vente passée en caisse : un panier (pièces à l'unité et lots de
 // stickers) ajouté aux totaux du marché.
 // Body : { lignes: [{ articleId, quantite, prixUnitaire }],
-//          lots: [{ prix, stickers: [id|null ×3] }] }
+//          lots: [{ prix, stickers: [id|null ×3] }],
+//          paiement: "especes" | "carte" }
 export async function POST(request: Request, { params }: Params) {
   const marcheId = Number((await params).id);
   const body = await lireCorps(request);
@@ -55,6 +56,9 @@ export async function POST(request: Request, { params }: Params) {
   const lotsBruts = Array.isArray(body.lots) ? body.lots : [];
   if (lignesBrutes.length + lotsBruts.length === 0) return erreur("Aucun article vendu.");
   if (lignesBrutes.length > 500 || lotsBruts.length > 100) return erreur("Trop de lignes.");
+  const paiement = body.paiement;
+  if (paiement !== "especes" && paiement !== "carte")
+    return erreur("Choisissez le paiement : espèces ou carte.");
 
   const lignes: { articleId: number; quantite: number; prixUnitaire: number }[] = [];
   for (const l of lignesBrutes) {
@@ -87,7 +91,7 @@ export async function POST(request: Request, { params }: Params) {
 
   const panier = await prisma.$transaction(async (tx) => {
     const panier = await tx.panierMarche.create({
-      data: { marcheId, lignes: { create: lignes } },
+      data: { marcheId, paiement, lignes: { create: lignes } },
       select: { id: true },
     });
     for (const l of lignes) {
