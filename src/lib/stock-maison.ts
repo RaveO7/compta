@@ -9,6 +9,7 @@ export type StockArticle = {
   fabrique: number; // pièces fabriquées / achetées
   sorties: number; // sorties hors boutique (vente directe, don, casse…), en positif
   inventaire: number; // corrections d'inventaire cumulées (signées)
+  marche: number; // vendu sur les marchés (pris dans le stock à la maison)
   envoye: number; // total envoyé en boutique
   vendu: number; // total vendu en boutique
   maison: number; // reste à la maison
@@ -37,6 +38,7 @@ function vide(): StockArticle {
     fabrique: 0,
     sorties: 0,
     inventaire: 0,
+    marche: 0,
     envoye: 0,
     vendu: 0,
     maison: 0,
@@ -50,7 +52,7 @@ export async function stockParArticle(
   articleIds?: number[],
 ): Promise<Map<number, StockArticle>> {
   const filtre = articleIds ? { articleId: { in: articleIds } } : undefined;
-  const [mouvements, entrees] = await Promise.all([
+  const [mouvements, entrees, ventesMarche] = await Promise.all([
     prisma.mouvementMaison.groupBy({
       by: ["articleId", "type"],
       where: filtre,
@@ -60,6 +62,11 @@ export async function stockParArticle(
       by: ["articleId"],
       where: filtre,
       _sum: { envoye: true, vendu: true },
+    }),
+    prisma.venteMarche.groupBy({
+      by: ["articleId"],
+      where: filtre,
+      _sum: { quantite: true },
     }),
   ]);
 
@@ -85,8 +92,11 @@ export async function stockParArticle(
     l.envoye = e._sum.envoye ?? 0;
     l.vendu = e._sum.vendu ?? 0;
   }
+  for (const v of ventesMarche) {
+    ligne(v.articleId).marche = v._sum.quantite ?? 0;
+  }
   for (const l of map.values()) {
-    l.maison = l.fabrique - l.sorties + l.inventaire - l.envoye;
+    l.maison = l.fabrique - l.sorties - l.marche + l.inventaire - l.envoye;
     l.enBoutique = l.envoye - l.vendu;
   }
   return map;

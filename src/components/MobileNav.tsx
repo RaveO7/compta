@@ -10,6 +10,7 @@ const liens = [
   { href: "/stock", label: "Stock" },
   { href: "/maison", label: "Maison" },
   { href: "/boutiques", label: "Boutiques" },
+  { href: "/marches", label: "Marchés" },
   { href: "/articles", label: "Articles" },
 ];
 

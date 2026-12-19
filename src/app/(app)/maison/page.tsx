@@ -19,6 +19,7 @@ type Ligne = {
   fabrique: number;
   sorties: number;
   inventaire: number;
+  marche: number;
   envoye: number;
   vendu: number;
   maison: number;
@@ -56,9 +57,10 @@ function couleurStock(n: number): string {
   return "";
 }
 
-// Sorties et corrections d'inventaire cumulées (hors envois en boutique)
+// Sorties, ventes sur les marchés et corrections d'inventaire cumulées
+// (hors envois en boutique)
 function ajustement(l: Ligne): number {
-  return l.inventaire - l.sorties;
+  return l.inventaire - l.sorties - l.marche;
 }
 
 function somme(liste: Ligne[], f: (l: Ligne) => number): number {
@@ -682,8 +684,9 @@ export default function MaisonPage() {
 
           <p className="text-xs text-[var(--muted)] mt-3">
             À la maison = fabriqué − envoyé en boutique ± ajustements (sorties
-            hors boutique et corrections d&apos;inventaire). Les envois
-            proviennent du suivi mensuel.
+            hors boutique, ventes sur les marchés et corrections
+            d&apos;inventaire). Les envois proviennent du suivi mensuel, les
+            ventes sur les marchés de la page Marchés.
           </p>
 
           {/* Historique des mouvements saisis ici */}

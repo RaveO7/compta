@@ -11,6 +11,7 @@ const liens = [
   { href: "/stock", label: "Stock & bilan", icon: "M3 3h18v4H3V3Zm2 4v12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V7M9 11h6" },
   { href: "/maison", label: "Stock maison", icon: "M3 10.5 12 3l9 7.5M5 9v11h14V9M10 20v-6h4v6" },
   { href: "/boutiques", label: "Boutiques", icon: "M3 9l1-5h16l1 5M4 9v11h16V9M9 13h6v7H9v-7Z" },
+  { href: "/marches", label: "Marchés", icon: "M4 10h16M5 10l1.5-5h11L19 10M6 10v9h12v-9M10 19v-4h4v4" },
   { href: "/articles", label: "Articles", icon: "M20 7L12 3 4 7m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" },
 ];
 

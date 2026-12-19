@@ -54,6 +54,7 @@ model Article {
   entrees    Entree[]
   references ReferenceBoutique[]
   mouvements MouvementMaison[]
+  ventesMarche VenteMarche[]
 
   @@index([categorie])
 }
@@ -135,4 +136,38 @@ model MouvementMaison {
 
   @@index([articleId])
   @@index([date])
+}
+
+// Marché (salon, marché de créateurs…) : un événement daté, avec un prix
+// d'inscription. Tous les articles peuvent y être vendus.
+model Marche {
+  id              Int       @id @default(autoincrement())
+  nom             String
+  lieu            String?
+  dateDebut       DateTime  @db.Date
+  dateFin         DateTime? @db.Date // vide : marché d'un seul jour
+  prixInscription Float     @default(0)
+  notes           String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  ventes VenteMarche[]
+
+  @@index([dateDebut])
+}
+
+// Vente saisie sur un marché : une ligne par article d'une vente. Les pièces
+// vendues sortent du stock à la maison.
+model VenteMarche {
+  id           Int      @id @default(autoincrement())
+  marche       Marche   @relation(fields: [marcheId], references: [id], onDelete: Cascade)
+  marcheId     Int
+  article      Article  @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  articleId    Int
+  quantite     Int
+  prixUnitaire Float
+  createdAt    DateTime @default(now())
+
+  @@index([marcheId])
+  @@index([articleId])
 }
