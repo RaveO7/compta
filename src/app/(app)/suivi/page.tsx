@@ -4,6 +4,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import PageHeader from "@/components/PageHeader";
 import EmptyState from "@/components/EmptyState";
 import OptionsBoutiques from "@/components/OptionsBoutiques";
+import StatutSauvegarde, {
+  type EtatSauvegarde,
+} from "@/components/StatutSauvegarde";
 import {
   correspond,
   formatMontant,
@@ -62,52 +65,7 @@ function moisSuivant(mois: string) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 }
 
-type EtatSauvegarde = "enregistre" | "attente" | "enCours" | "erreur";
 type Selection = { boutiqueId: number; mois: string };
-
-function StatutSauvegarde({
-  etat,
-  nbEnAttente,
-  derniereSauvegarde,
-}: {
-  etat: EtatSauvegarde;
-  nbEnAttente: number;
-  derniereSauvegarde: Date | null;
-}) {
-  const pluriel = nbEnAttente > 1 ? "s" : "";
-  const heure = derniereSauvegarde?.toLocaleTimeString("fr-FR", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-
-  if (etat === "enCours") {
-    return (
-      <span className="badge badge-muted inline-flex items-center gap-1.5">
-        <span className="inline-block h-3 w-3 rounded-full border-2 border-current border-t-transparent animate-spin" />
-        Enregistrement…
-      </span>
-    );
-  }
-  if (etat === "erreur") {
-    return (
-      <span className="badge badge-danger">
-        ✕ {nbEnAttente} modif. non enregistrée{pluriel}
-      </span>
-    );
-  }
-  if (etat === "attente") {
-    return (
-      <span className="badge badge-warning">
-        ● {nbEnAttente} modif. en attente
-      </span>
-    );
-  }
-  return (
-    <span className="badge badge-success">
-      ✓ Tout est enregistré{heure ? ` (${heure})` : ""}
-    </span>
-  );
-}
 
 // Délai après la dernière frappe avant l'enregistrement automatique
 const DELAI_AUTO = 800;
@@ -664,16 +622,17 @@ export default function SuiviPage() {
             <thead>
               <tr>
                 <th>Article</th>
-                <th className="text-right">Prix unit.</th>
-                <th className="text-center">Envoyé</th>
-                <th className="text-center">Vendu</th>
+                {/* « ! » : table.data thead th impose text-align: left */}
+                <th className="!text-right">Prix unit.</th>
+                <th className="!text-center">Envoyé</th>
+                <th className="!text-center">Vendu</th>
                 <th
-                  className="text-center"
+                  className="!text-center"
                   title="Stock restant en boutique : total envoyé − total vendu, depuis le début jusqu'à ce mois inclus"
                 >
                   Invendus (cumul)
                 </th>
-                <th className="text-right">CA</th>
+                <th className="!text-right">CA</th>
               </tr>
             </thead>
             <tbody>
@@ -716,13 +675,15 @@ export default function SuiviPage() {
                         </p>
                       )}
                     </td>
-                    <td>
+                    <td className="text-right">
                       <input
                         type="number"
                         onWheel={(e) => e.currentTarget.blur()}
                         step="0.01"
                         min="0"
-                        className="input !py-1.5 w-24 text-right ml-auto"
+                        // Largeur en style : .input (hors layer) impose 100 %
+                        style={{ width: "6rem" }}
+                        className="input !py-1.5 text-right"
                         value={l.prixUnitaire}
                         onChange={(e) =>
                           maj(
@@ -733,12 +694,13 @@ export default function SuiviPage() {
                         }
                       />
                     </td>
-                    <td>
+                    <td className="text-center">
                       <input
                         type="number"
                         onWheel={(e) => e.currentTarget.blur()}
                         min="0"
-                        className="input !py-1.5 w-20 text-center mx-auto"
+                        style={{ width: "5rem" }}
+                        className="input !py-1.5 text-center"
                         value={l.envoye || ""}
                         placeholder="0"
                         onChange={(e) =>
@@ -750,12 +712,13 @@ export default function SuiviPage() {
                         }
                       />
                     </td>
-                    <td>
+                    <td className="text-center">
                       <input
                         type="number"
                         onWheel={(e) => e.currentTarget.blur()}
                         min="0"
-                        className="input !py-1.5 w-20 text-center mx-auto"
+                        style={{ width: "5rem" }}
+                        className="input !py-1.5 text-center"
                         value={l.vendu || ""}
                         placeholder="0"
                         onChange={(e) =>
@@ -789,12 +752,13 @@ export default function SuiviPage() {
               <tr className="font-semibold">
                 <td className="px-4 py-3">Total</td>
                 <td></td>
-                <td className="text-center tabular-nums">{totalEnvoye}</td>
-                <td className="text-center tabular-nums">{totalVendu}</td>
-                <td className="text-center tabular-nums">
+                {/* Même marge que les cellules du tableau, pour rester aligné */}
+                <td className="px-4 py-3 text-center tabular-nums">{totalEnvoye}</td>
+                <td className="px-4 py-3 text-center tabular-nums">{totalVendu}</td>
+                <td className="px-4 py-3 text-center tabular-nums">
                   {totalInvendus}
                 </td>
-                <td className="text-right tabular-nums text-[var(--primary)]">
+                <td className="px-4 py-3 text-right tabular-nums text-[var(--primary)]">
                   {formatMontant(totalCA)}
                 </td>
               </tr>

@@ -54,6 +54,11 @@ model Article {
   entrees    Entree[]
   references ReferenceBoutique[]
   mouvements MouvementMaison[]
+  ventesMarche VenteMarche[]
+  lotsSticker1 LotMarche[] @relation("LotSticker1")
+  lotsSticker2 LotMarche[] @relation("LotSticker2")
+  lotsSticker3 LotMarche[] @relation("LotSticker3")
+  lignesPanier PanierLigne[]
 
   @@index([categorie])
 }
@@ -135,4 +140,94 @@ model MouvementMaison {
 
   @@index([articleId])
   @@index([date])
+}
+
+// Marché (salon, marché de créateurs…) : un événement daté, avec un prix
+// d'inscription. Tous les articles peuvent y être vendus.
+model Marche {
+  id              Int       @id @default(autoincrement())
+  nom             String
+  lieu            String?
+  dateDebut       DateTime  @db.Date
+  dateFin         DateTime? @db.Date // vide : marché d'un seul jour
+  prixInscription Float     @default(0)
+  // Prix proposé par défaut pour un lot de 3 stickers
+  prixLot         Float     @default(7)
+  notes           String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  ventes  VenteMarche[]
+  lots    LotMarche[]
+  paniers PanierMarche[]
+
+  @@index([dateDebut])
+}
+
+// Ventes d'un article sur un marché (comme une ligne du suivi mensuel).
+// Les pièces vendues sortent du stock à la maison.
+model VenteMarche {
+  id           Int      @id @default(autoincrement())
+  marche       Marche   @relation(fields: [marcheId], references: [id], onDelete: Cascade)
+  marcheId     Int
+  article      Article  @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  articleId    Int
+  quantite     Int      @default(0)
+  prixUnitaire Float    @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([marcheId, articleId])
+  @@index([articleId])
+}
+
+// Lot de 3 stickers vendu à prix groupé sur un marché (ex. 7 € les 3) :
+// on note quels stickers sont partis. Un sticker vide n'est pas encore choisi.
+model LotMarche {
+  id         Int      @id @default(autoincrement())
+  marche     Marche   @relation(fields: [marcheId], references: [id], onDelete: Cascade)
+  marcheId   Int
+  prix       Float
+  sticker1   Article? @relation("LotSticker1", fields: [sticker1Id], references: [id], onDelete: SetNull)
+  sticker1Id Int?
+  sticker2   Article? @relation("LotSticker2", fields: [sticker2Id], references: [id], onDelete: SetNull)
+  sticker2Id Int?
+  sticker3   Article? @relation("LotSticker3", fields: [sticker3Id], references: [id], onDelete: SetNull)
+  sticker3Id Int?
+  // Vente (panier) de la caisse dans laquelle le lot est parti
+  panier     PanierMarche? @relation(fields: [panierId], references: [id], onDelete: SetNull)
+  panierId   Int?
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+
+  @@index([marcheId])
+  @@index([panierId])
+}
+
+// Vente passée en caisse sur un marché (un client, un panier) : sert à voir
+// ce qui part ensemble et le panier moyen. Les totaux par article restent
+// dans VenteMarche, corrigeables dans le tableau.
+model PanierMarche {
+  id        Int      @id @default(autoincrement())
+  marche    Marche   @relation(fields: [marcheId], references: [id], onDelete: Cascade)
+  marcheId  Int
+  createdAt DateTime @default(now())
+
+  lignes PanierLigne[]
+  lots   LotMarche[]
+
+  @@index([marcheId])
+}
+
+// Article vendu à l'unité dans un panier
+model PanierLigne {
+  id           Int          @id @default(autoincrement())
+  panier       PanierMarche @relation(fields: [panierId], references: [id], onDelete: Cascade)
+  panierId     Int
+  article      Article      @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  articleId    Int
+  quantite     Int
+  prixUnitaire Float
+
+  @@index([panierId])
 }
