@@ -43,10 +43,14 @@ type LigneTableau =
   | { type: "article"; ligne: Ligne; ordre: number }
   | { type: "lot"; lot: Lot; numero: number; ordre: number };
 
+type Paiement = "especes" | "carte";
+const LIBELLE_PAIEMENT: Record<Paiement, string> = { especes: "Espèces", carte: "Carte" };
+
 // Vente passée en caisse (un panier)
 type Vente = {
   id: number;
   creeLe: string;
+  paiement: Paiement | null;
   lignes: { articleId: number; quantite: number; prixUnitaire: number }[];
   lots: number[];
 };
@@ -139,7 +143,8 @@ export default function MarchePage() {
   const [categorie, setCategorie] = useState<string | null>(null);
   const [panier, setPanier] = useState<PiecePanier[]>([]);
   const [panierLots, setPanierLots] = useState<LotPanier[]>([]);
-  const [envoi, setEnvoi] = useState(false);
+  // Enregistrement en cours (moyen de paiement choisi, ou true pour une annulation)
+  const [envoi, setEnvoi] = useState<Paiement | boolean>(false);
   const [erreurCaisse, setErreurCaisse] = useState<string | null>(null);
   const [derniere, setDerniere] = useState<DerniereVente | null>(null);
   const cleLotRef = useRef(0);
@@ -405,9 +410,9 @@ export default function MarchePage() {
     }).catch(() => null);
   }
 
-  async function valider() {
+  async function valider(paiement: Paiement) {
     if (!panierValide) return;
-    setEnvoi(true);
+    setEnvoi(paiement);
     setErreurCaisse(null);
     const pieces = panier.map((l) => ({
       articleId: l.articleId,
@@ -417,6 +422,7 @@ export default function MarchePage() {
     const res = await envoyerVente({
       lignes: pieces,
       lots: panierLots.map((l) => ({ prix: lirePrix(l.prix), stickers: l.stickers })),
+      paiement,
     });
     setEnvoi(false);
     if (!res) {
@@ -567,6 +573,10 @@ export default function MarchePage() {
   const nbVentes = detailVentes.length;
   const panierMoyen = nbVentes ? detailVentes.reduce((t, d) => t + d.total, 0) / nbVentes : 0;
   const piecesParVente = nbVentes ? detailVentes.reduce((t, d) => t + d.pieces, 0) / nbVentes : 0;
+  const encaisse = (p: Paiement) =>
+    detailVentes.filter((d) => d.vente.paiement === p).reduce((t, d) => t + d.total, 0);
+  const totalEspeces = encaisse("especes");
+  const totalCarte = encaisse("carte");
   const paires = new Map<string, { a: number; b: number; n: number }>();
   for (const d of detailVentes) {
     const ids = [...d.articles].sort((x, y) => x - y);
@@ -773,7 +783,7 @@ export default function MarchePage() {
                 <span>Vente de {formatMontant(derniere.total)} enregistrée.</span>
                 <button
                   className="btn btn-ghost btn-sm"
-                  disabled={envoi}
+                  disabled={envoi !== false}
                   onClick={annulerDerniere}
                 >
                   Annuler
@@ -876,17 +886,25 @@ export default function MarchePage() {
               {erreurCaisse}
             </p>
           )}
-          <button
-            className="btn btn-primary w-full"
-            disabled={!panierValide || envoi}
-            onClick={valider}
-          >
-            {envoi
-              ? "Enregistrement…"
-              : panierVide
-                ? "Valider la vente"
-                : `Valider la vente · ${formatMontant(totalPanier)}`}
-          </button>
+          <div>
+            <p className="text-xs text-[var(--muted)] mb-1.5">
+              {panierVide
+                ? "Valider la vente, payée en :"
+                : `Valider la vente · ${formatMontant(totalPanier)}, payée en :`}
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              {(["especes", "carte"] as const).map((p) => (
+                <button
+                  key={p}
+                  className="btn btn-primary w-full"
+                  disabled={!panierValide || envoi !== false}
+                  onClick={() => valider(p)}
+                >
+                  {envoi === p ? "Enregistrement…" : LIBELLE_PAIEMENT[p]}
+                </button>
+              ))}
+            </div>
+          </div>
         </aside>
       </div>
 
@@ -1119,8 +1137,10 @@ export default function MarchePage() {
           </>
         ) : (
           <div className="flex flex-col gap-4">
-            <div className="grid grid-cols-3 gap-4">
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-4">
               <Tuile titre="Ventes" valeur={formatNombre(nbVentes)} detail="paniers passés en caisse" />
+              <Tuile titre="Espèces" valeur={formatMontant(totalEspeces)} detail="encaissé en caisse" />
+              <Tuile titre="Carte" valeur={formatMontant(totalCarte)} detail="encaissé en caisse" />
               <Tuile
                 titre="Panier moyen"
                 valeur={formatMontant(panierMoyen)}
@@ -1167,6 +1187,7 @@ export default function MarchePage() {
                     <th>Heure</th>
                     <th>Contenu</th>
                     <th className="!text-center">Pièces</th>
+                    <th>Paiement</th>
                     <th className="!text-right">Total</th>
                     <th></th>
                   </tr>
@@ -1174,7 +1195,7 @@ export default function MarchePage() {
                 <tbody>
                   {detailVentes.length === 0 && (
                     <tr>
-                      <td colSpan={5} className="text-sm text-[var(--muted)]">
+                      <td colSpan={6} className="text-sm text-[var(--muted)]">
                         Aucune vente passée en caisse pour l&apos;instant.
                       </td>
                     </tr>
@@ -1210,6 +1231,9 @@ export default function MarchePage() {
                         </ul>
                       </td>
                       <td className="text-center tabular-nums">{d.pieces}</td>
+                      <td className={d.vente.paiement ? "" : "text-[var(--muted)]"}>
+                        {d.vente.paiement ? LIBELLE_PAIEMENT[d.vente.paiement] : "—"}
+                      </td>
                       <td className="text-right font-semibold tabular-nums">
                         {formatMontant(d.total)}
                       </td>
