@@ -15,6 +15,7 @@ import { correspond, formatMontant, formatNombre } from "@/lib/format";
 import {
   TAILLE_LOT,
   bilanMarche,
+  estPack,
   estSticker,
   libelleDates,
 } from "@/lib/marche";
@@ -93,12 +94,16 @@ function ChoixSticker({
   options,
   onChange,
   libelle,
+  nomHorsListe,
 }: {
   valeur: number | null;
   options: { articleId: number; nom: string }[];
   onChange: (id: number | null) => void;
   libelle: string;
+  nomHorsListe?: (id: number) => string;
 }) {
+  // Article déjà choisi mais plus proposé (pack d'un ancien lot) : reste affiché
+  const choisi = valeur === null || options.some((o) => o.articleId === valeur) ? null : valeur;
   return (
     <select
       className={`select !py-1.5 min-w-0 ${valeur === null ? "text-[var(--muted)]" : ""}`}
@@ -107,6 +112,7 @@ function ChoixSticker({
       aria-label={libelle}
     >
       <option value="">— Choisir —</option>
+      {choisi !== null && <option value={choisi}>{nomHorsListe?.(choisi) ?? "Article retiré"}</option>}
       {options.map((o) => (
         <option key={o.articleId} value={o.articleId}>
           {o.nom}
@@ -319,10 +325,10 @@ export default function MarchePage() {
   );
 
   // Stickers proposés dans les menus des lots (tous les articles s'il n'y a
-  // pas de catégorie « Stickers »)
+  // pas de catégorie « Stickers »), sans les packs
   const stickers = useMemo(() => {
     const s = lignes.filter((l) => estSticker(l.categorie));
-    return s.length > 0 ? s : lignes;
+    return (s.length > 0 ? s : lignes).filter((l) => !estPack(l.nom));
   }, [lignes]);
 
   const categories = useMemo(() => {
@@ -847,6 +853,7 @@ export default function MarchePage() {
                       key={i}
                       valeur={s}
                       options={stickers}
+                      nomHorsListe={nomSticker}
                       libelle={`Sticker ${i + 1} du lot`}
                       onChange={(v) =>
                         modifierLotPanier(lot.cle, {
@@ -980,6 +987,7 @@ export default function MarchePage() {
                                   key={i}
                                   valeur={s}
                                   options={stickers}
+                                  nomHorsListe={nomSticker}
                                   libelle={`Sticker ${i + 1} du lot n° ${numero}`}
                                   onChange={(v) =>
                                     majLot(lot.id, {
