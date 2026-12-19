@@ -50,7 +50,7 @@ const LIBELLE_PAIEMENT: Record<Paiement, string> = { especes: "Espèces", carte:
 type Vente = {
   id: number;
   creeLe: string;
-  paiement: Paiement | null;
+  paiement: Paiement;
   lignes: { articleId: number; quantite: number; prixUnitaire: number }[];
   lots: number[];
 };
@@ -132,6 +132,7 @@ export default function MarchePage() {
   const [lignes, setLignes] = useState<Ligne[]>([]);
   const [lots, setLots] = useState<Lot[]>([]);
   const [ventes, setVentes] = useState<Vente[]>([]);
+  const [erreurPaiement, setErreurPaiement] = useState<string | null>(null);
   const [introuvable, setIntrouvable] = useState(false);
   const [erreurChargement, setErreurChargement] = useState(false);
   const [edition, setEdition] = useState(false);
@@ -441,6 +442,24 @@ export default function MarchePage() {
   }
 
   // Supprime une vente passée en caisse (pièces et lots retirés des totaux)
+  // Change le paiement d'une vente passée (affiché tout de suite, annulé si refusé)
+  async function changerPaiement(vente: Vente, paiement: Paiement) {
+    if (vente.paiement === paiement) return;
+    const majPaiement = (p: Paiement) =>
+      setVentes((vs) => vs.map((v) => (v.id === vente.id ? { ...v, paiement: p } : v)));
+    majPaiement(paiement);
+    setErreurPaiement(null);
+    const res = await fetch(`/api/marches/${id}/paniers/${vente.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ paiement }),
+    }).catch(() => null);
+    if (!res?.ok) {
+      majPaiement(vente.paiement);
+      setErreurPaiement("Le paiement n'a pas pu être modifié. Réessayez.");
+    }
+  }
+
   async function supprimerVente(panierId: number): Promise<boolean> {
     const res = await fetch(`/api/marches/${id}/paniers/${panierId}`, {
       method: "DELETE",
@@ -1231,8 +1250,19 @@ export default function MarchePage() {
                         </ul>
                       </td>
                       <td className="text-center tabular-nums">{d.pieces}</td>
-                      <td className={d.vente.paiement ? "" : "text-[var(--muted)]"}>
-                        {d.vente.paiement ? LIBELLE_PAIEMENT[d.vente.paiement] : "—"}
+                      <td>
+                        <select
+                          className="select !py-1 !w-auto"
+                          value={d.vente.paiement}
+                          onChange={(e) => changerPaiement(d.vente, e.target.value as Paiement)}
+                          aria-label="Paiement de cette vente"
+                        >
+                          {(["especes", "carte"] as const).map((p) => (
+                            <option key={p} value={p}>
+                              {LIBELLE_PAIEMENT[p]}
+                            </option>
+                          ))}
+                        </select>
                       </td>
                       <td className="text-right font-semibold tabular-nums">
                         {formatMontant(d.total)}
@@ -1252,8 +1282,14 @@ export default function MarchePage() {
                 </tbody>
               </table>
             </div>
+            {erreurPaiement && (
+              <p className="text-sm text-[var(--danger)]" role="alert">
+                {erreurPaiement}
+              </p>
+            )}
             <p className="text-xs text-[var(--muted)]">
-              Chaque passage en caisse compte pour une vente. Les corrections
+              Chaque passage en caisse compte pour une vente. Le paiement de
+              chaque vente se corrige dans la liste. Les corrections
               faites dans la vue « Par article » ne modifient pas les ventes
               déjà passées. Supprimer une vente retire ses pièces et ses lots
               des totaux du marché.
