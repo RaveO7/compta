@@ -22,6 +22,7 @@ export async function GET(_request: Request, { params }: Params) {
               sticker1Id: true,
               sticker2Id: true,
               sticker3Id: true,
+              createdAt: true,
             },
           },
         },
@@ -46,12 +47,15 @@ export async function GET(_request: Request, { params }: Params) {
         coutUnitaire: a.coutUnitaire,
         quantite: v?.quantite ?? 0,
         prixUnitaire: v ? v.prixUnitaire : a.prixDefaut,
+        // Date de la première vente : ordre des lignes du tableau
+        creeLe: v?.createdAt ?? null,
       };
     }),
     lots: lots.map((l) => ({
       id: l.id,
       prix: l.prix,
       stickers: [l.sticker1Id, l.sticker2Id, l.sticker3Id],
+      creeLe: l.createdAt,
     })),
   });
 }

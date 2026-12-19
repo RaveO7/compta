@@ -27,9 +27,20 @@ type Ligne = {
   coutUnitaire: number;
   quantite: number;
   prixUnitaire: number;
+  creeLe: string | null; // première vente sur ce marché
 };
 
-type Lot = { id: number; prix: number; stickers: (number | null)[] };
+type Lot = {
+  id: number;
+  prix: number;
+  stickers: (number | null)[];
+  creeLe: string;
+};
+
+// Ligne du tableau des ventes : un article vendu à l'unité, ou un lot
+type LigneTableau =
+  | { type: "article"; ligne: Ligne; ordre: number }
+  | { type: "lot"; lot: Lot; numero: number; ordre: number };
 
 type MarcheDetail = Marche & { lignes: Ligne[]; lots: Lot[] };
 
@@ -492,9 +503,6 @@ export default function MarchePage() {
     })),
     marche.prixInscription,
   );
-  const piecesUnite = lignes.reduce((s, l) => s + l.quantite, 0);
-  const caUnite = lignes.reduce((s, l) => s + l.quantite * l.prixUnitaire, 0);
-  const caLots = lots.reduce((s, l) => s + l.prix, 0);
   const stickersEnLot = [...enLot.values()].reduce((s, n) => s + n, 0);
 
   const visibles = lignes.filter(
@@ -513,12 +521,30 @@ export default function MarchePage() {
     0,
     visibles.findIndex((l) => estSticker(l.categorie)),
   );
-  const lignesTableau = lignes.filter(
-    (l) =>
-      // Une ligne apparaît dès que l'article est vendu
-      (l.quantite > 0 || touchees.has(l.articleId)) &&
-      correspond(rechercheTableau, [l.nom, l.reference, l.categorie]),
-  );
+  // Tableau construit au fil des ventes : une ligne par article vendu à
+  // l'unité et une ligne par lot, dans l'ordre où elles ont été créées
+  const ordreDe = (d: string | null) => (d ? Date.parse(d) : Infinity);
+  const nomSticker = (s: number | null) => (s === null ? "" : (parId.get(s)?.nom ?? ""));
+  const lignesTableau: LigneTableau[] = [
+    ...lignes
+      .filter((l) => l.quantite > 0 || touchees.has(l.articleId))
+      .map((l) => ({ type: "article" as const, ligne: l, ordre: ordreDe(l.creeLe) })),
+    ...lots.map((lot, i) => ({
+      type: "lot" as const,
+      lot,
+      numero: i + 1,
+      ordre: ordreDe(lot.creeLe),
+    })),
+  ]
+    .sort((a, b) => a.ordre - b.ordre)
+    .filter((t) =>
+      t.type === "article"
+        ? correspond(rechercheTableau, [t.ligne.nom, t.ligne.reference, t.ligne.categorie])
+        : correspond(rechercheTableau, [
+            `Lot de ${TAILLE_LOT} stickers`,
+            ...t.lot.stickers.map(nomSticker),
+          ]),
+    );
 
   const tuileLot = (
     <button
@@ -830,11 +856,11 @@ export default function MarchePage() {
       <section className="mt-10">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
           <div>
-            <h2 className="font-semibold">Ventes à l&apos;unité</h2>
+            <h2 className="font-semibold">Ventes du marché</h2>
             <p className="text-sm text-[var(--muted)]">
-              Une ligne s&apos;ajoute à chaque nouvel article vendu. Corrigez
-              directement les quantités et les prix : les modifications sont
-              enregistrées automatiquement.
+              Une ligne s&apos;ajoute à chaque nouvel article vendu et à chaque
+              lot de stickers. Tout est modifiable et enregistré
+              automatiquement.
             </p>
           </div>
           <div className="flex items-center gap-3" aria-live="polite">
@@ -850,7 +876,7 @@ export default function MarchePage() {
             )}
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-3 mb-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
           <input
             type="search"
             className="input max-w-xs"
@@ -859,207 +885,177 @@ export default function MarchePage() {
             placeholder="Rechercher un article ou une référence…"
             aria-label="Rechercher dans le tableau des ventes"
           />
+          <button className="btn btn-secondary" onClick={nouveauLot}>
+            + Lot de {TAILLE_LOT} stickers
+          </button>
         </div>
         <div className="card table-wrap">
-          <table className="data">
+          <table className="data min-w-[30rem]">
             <thead>
               <tr>
                 <th>Article</th>
                 <th className="text-right">Prix unit.</th>
                 <th className="text-center">Vendu</th>
-                <th
-                  className="text-center"
-                  title="Stickers partis dans des lots (tableau des lots ci-dessous)"
-                >
-                  Dans les lots
-                </th>
                 <th className="text-right">CA</th>
+                <th></th>
               </tr>
             </thead>
             <tbody>
               {lignesTableau.length === 0 && (
                 <tr>
                   <td colSpan={5} className="text-sm text-[var(--muted)]">
-                    {piecesUnite === 0 && touchees.size === 0
+                    {bilan.pieces === 0 && touchees.size === 0 && lots.length === 0
                       ? "Aucune vente pour l'instant : une ligne s'ajoute à chaque nouvel article vendu."
                       : "Aucun article ne correspond."}
                   </td>
                 </tr>
               )}
-              {lignesTableau.map((l) => (
-                <tr key={l.articleId}>
-                  <td>
-                    <p className="font-medium flex items-center gap-2">
-                      {l.nom}
-                      {pointAttente(`a${l.articleId}`)}
-                    </p>
-                    {l.reference && (
-                      <p className="text-xs text-[var(--muted)]">{l.reference}</p>
-                    )}
-                  </td>
-                  <td>
-                    <input
-                      type="number"
-                      onWheel={(e) => e.currentTarget.blur()}
-                      step="0.01"
-                      min="0"
-                      className="input !py-1.5 w-24 text-right ml-auto"
-                      value={l.prixUnitaire}
-                      onChange={(e) =>
-                        majLigne(
-                          l.articleId,
-                          "prixUnitaire",
-                          Math.max(0, parseFloat(e.target.value) || 0),
-                        )
-                      }
-                      aria-label={`Prix unitaire de ${l.nom}`}
-                    />
-                  </td>
-                  <td>
-                    <input
-                      type="number"
-                      onWheel={(e) => e.currentTarget.blur()}
-                      min="0"
-                      className="input !py-1.5 w-20 text-center mx-auto"
-                      value={l.quantite || ""}
-                      placeholder="0"
-                      onChange={(e) =>
-                        majLigne(
-                          l.articleId,
-                          "quantite",
-                          Math.max(0, parseInt(e.target.value) || 0),
-                        )
-                      }
-                      aria-label={`Quantité vendue de ${l.nom}`}
-                    />
-                  </td>
-                  <td className="text-center tabular-nums text-[var(--muted)]">
-                    {enLot.get(l.articleId) || "—"}
-                  </td>
-                  <td className="text-right font-semibold tabular-nums">
-                    {formatMontant(l.quantite * l.prixUnitaire)}
-                  </td>
-                </tr>
-              ))}
+              {lignesTableau.map((t) => {
+                if (t.type === "lot") {
+                  const { lot, numero } = t;
+                  const choisis = lot.stickers.filter((x) => x !== null).length;
+                  return (
+                    <tr key={`l${lot.id}`}>
+                      <td>
+                        <p className="font-medium flex items-center gap-2">
+                          Lot de {TAILLE_LOT} stickers
+                          <span className="text-xs font-normal text-[var(--muted)]">
+                            n° {numero}
+                          </span>
+                          {pointAttente(`l${lot.id}`)}
+                        </p>
+                        <div className="grid gap-2 grid-cols-1 sm:grid-cols-3 mt-2 min-w-[9rem]">
+                          {lot.stickers.map((s, i) => (
+                            <ChoixSticker
+                              key={i}
+                              valeur={s}
+                              options={stickers}
+                              libelle={`Sticker ${i + 1} du lot n° ${numero}`}
+                              onChange={(v) =>
+                                majLot(lot.id, {
+                                  stickers: lot.stickers.map((x, j) => (j === i ? v : x)),
+                                })
+                              }
+                            />
+                          ))}
+                        </div>
+                      </td>
+                      <td className="align-top">
+                        <input
+                          type="number"
+                          onWheel={(e) => e.currentTarget.blur()}
+                          step="0.01"
+                          min="0"
+                          // Largeur en style : .input (hors layer) impose 100 %
+                          style={{ width: "6rem" }}
+                          className="input !py-1.5 text-right ml-auto"
+                          value={lot.prix}
+                          onChange={(e) =>
+                            majLot(lot.id, { prix: Math.max(0, parseFloat(e.target.value) || 0) })
+                          }
+                          aria-label={`Prix du lot n° ${numero}`}
+                          title="Prix du lot entier"
+                        />
+                      </td>
+                      <td
+                        className={`text-center tabular-nums align-top pt-5 ${choisis < TAILLE_LOT ? "text-[var(--warning)]" : ""}`}
+                        title={choisis < TAILLE_LOT ? "Stickers pas tous choisis" : undefined}
+                      >
+                        {choisis}
+                      </td>
+                      <td className="text-right font-semibold tabular-nums align-top pt-5">
+                        {formatMontant(lot.prix)}
+                      </td>
+                      <td className="text-right align-top">
+                        <button
+                          className="btn btn-ghost btn-sm"
+                          aria-label={`Supprimer le lot n° ${numero}`}
+                          title="Supprimer ce lot"
+                          onClick={() => setLotASupprimer({ lot, numero })}
+                        >
+                          ✕
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                }
+                const l = t.ligne;
+                return (
+                  <tr key={`a${l.articleId}`}>
+                    <td>
+                      <p className="font-medium flex items-center gap-2">
+                        {l.nom}
+                        {pointAttente(`a${l.articleId}`)}
+                      </p>
+                      {l.reference && (
+                        <p className="text-xs text-[var(--muted)]">{l.reference}</p>
+                      )}
+                    </td>
+                    <td>
+                      <input
+                        type="number"
+                        onWheel={(e) => e.currentTarget.blur()}
+                        step="0.01"
+                        min="0"
+                        // Largeur en style : .input (hors layer) impose 100 %
+                          style={{ width: "6rem" }}
+                          className="input !py-1.5 text-right ml-auto"
+                        value={l.prixUnitaire}
+                        onChange={(e) =>
+                          majLigne(
+                            l.articleId,
+                            "prixUnitaire",
+                            Math.max(0, parseFloat(e.target.value) || 0),
+                          )
+                        }
+                        aria-label={`Prix unitaire de ${l.nom}`}
+                      />
+                    </td>
+                    <td>
+                      <input
+                        type="number"
+                        onWheel={(e) => e.currentTarget.blur()}
+                        min="0"
+                        style={{ width: "5rem" }}
+                        className="input !py-1.5 text-center mx-auto"
+                        value={l.quantite || ""}
+                        placeholder="0"
+                        onChange={(e) =>
+                          majLigne(
+                            l.articleId,
+                            "quantite",
+                            Math.max(0, parseInt(e.target.value) || 0),
+                          )
+                        }
+                        aria-label={`Quantité vendue de ${l.nom}`}
+                      />
+                    </td>
+                    <td className="text-right font-semibold tabular-nums">
+                      {formatMontant(l.quantite * l.prixUnitaire)}
+                    </td>
+                    <td></td>
+                  </tr>
+                );
+              })}
             </tbody>
             <tfoot>
               <tr className="font-semibold">
                 <td className="px-4 py-3">Total</td>
                 <td></td>
-                <td className="text-center tabular-nums">{piecesUnite}</td>
-                <td className="text-center tabular-nums">{stickersEnLot}</td>
+                <td className="text-center tabular-nums">{bilan.pieces}</td>
                 <td className="text-right tabular-nums text-[var(--primary)]">
-                  {formatMontant(caUnite)}
+                  {formatMontant(bilan.ca)}
                 </td>
+                <td></td>
               </tr>
             </tfoot>
           </table>
         </div>
-      </section>
-
-      {/* ---- Lots de stickers ---- */}
-      <section className="mt-10">
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
-          <div>
-            <h2 className="font-semibold">Lots de stickers</h2>
-            <p className="text-sm text-[var(--muted)]">
-              Une ligne par lot vendu : choisissez les {TAILLE_LOT} stickers
-              partis et ajustez le prix si besoin ({formatMontant(marche.prixLot)}{" "}
-              par défaut, modifiable dans le marché).
-            </p>
-          </div>
-          <button className="btn btn-secondary" onClick={nouveauLot}>
-            + Ajouter un lot
-          </button>
-        </div>
-        <div className="card table-wrap">
-          <table className="data">
-            <thead>
-              <tr>
-                <th>Lot</th>
-                {Array.from({ length: TAILLE_LOT }, (_, i) => (
-                  <th key={i}>Sticker {i + 1}</th>
-                ))}
-                <th className="text-right">Prix</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {lots.length === 0 && (
-                <tr>
-                  <td colSpan={TAILLE_LOT + 3} className="text-sm text-[var(--muted)]">
-                    Aucun lot vendu pour l&apos;instant.
-                  </td>
-                </tr>
-              )}
-              {lots.map((lot, n) => (
-                <tr key={lot.id}>
-                  <td className="font-medium whitespace-nowrap">
-                    <span className="flex items-center gap-2">
-                      n° {n + 1}
-                      {pointAttente(`l${lot.id}`)}
-                    </span>
-                  </td>
-                  {lot.stickers.map((s, i) => (
-                    <td key={i} className="min-w-44">
-                      <ChoixSticker
-                        valeur={s}
-                        options={stickers}
-                        libelle={`Sticker ${i + 1} du lot n° ${n + 1}`}
-                        onChange={(v) =>
-                          majLot(lot.id, {
-                            stickers: lot.stickers.map((x, j) => (j === i ? v : x)),
-                          })
-                        }
-                      />
-                    </td>
-                  ))}
-                  <td>
-                    <input
-                      type="number"
-                      onWheel={(e) => e.currentTarget.blur()}
-                      step="0.01"
-                      min="0"
-                      className="input !py-1.5 w-24 text-right ml-auto"
-                      value={lot.prix}
-                      onChange={(e) =>
-                        majLot(lot.id, { prix: Math.max(0, parseFloat(e.target.value) || 0) })
-                      }
-                      aria-label={`Prix du lot n° ${n + 1}`}
-                    />
-                  </td>
-                  <td className="text-right">
-                    <button
-                      className="btn btn-ghost btn-sm"
-                      aria-label={`Supprimer le lot n° ${n + 1}`}
-                      title="Supprimer ce lot"
-                      onClick={() => setLotASupprimer({ lot, numero: n + 1 })}
-                    >
-                      ✕
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-            {lots.length > 0 && (
-              <tfoot>
-                <tr className="font-semibold">
-                  <td className="px-4 py-3">Total</td>
-                  <td colSpan={TAILLE_LOT} className="text-[var(--muted)] font-normal">
-                    {lots.length} lot{lots.length > 1 ? "s" : ""} · {stickersEnLot} stickers
-                  </td>
-                  <td className="text-right tabular-nums text-[var(--primary)]">
-                    {formatMontant(caLots)}
-                  </td>
-                  <td></td>
-                </tr>
-              </tfoot>
-            )}
-          </table>
-        </div>
         <p className="text-xs text-[var(--muted)] mt-3">
-          Les pièces vendues, à l&apos;unité comme en lot, sont déduites du
-          stock maison et leur coût de fabrication est retiré du bénéfice.
+          Lot de stickers : {formatMontant(marche.prixLot)} par défaut
+          (modifiable dans le marché ou lot par lot). Les pièces vendues sont
+          déduites du stock maison et leur coût de fabrication est retiré du
+          bénéfice.
         </p>
       </section>
 

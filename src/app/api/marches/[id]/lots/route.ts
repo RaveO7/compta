@@ -42,6 +42,7 @@ export async function POST(
       id: lot.id,
       prix: lot.prix,
       stickers: [lot.sticker1Id, lot.sticker2Id, lot.sticker3Id],
+      creeLe: lot.createdAt,
     },
     { status: 201 },
   );
