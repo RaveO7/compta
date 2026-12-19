@@ -25,6 +25,13 @@ export async function GET(_request: Request, { params }: Params) {
               createdAt: true,
             },
           },
+          paniers: {
+            orderBy: { id: "desc" },
+            include: {
+              lignes: { select: { articleId: true, quantite: true, prixUnitaire: true } },
+              lots: { select: { id: true } },
+            },
+          },
         },
       })
     : null;
@@ -33,7 +40,7 @@ export async function GET(_request: Request, { params }: Params) {
 
   const articles = await prisma.article.findMany({ orderBy: { nom: "asc" } });
   const parArticle = new Map(marche.ventes.map((v) => [v.articleId, v]));
-  const { ventes: _ventes, lots, ...infos } = marche;
+  const { ventes: _ventes, lots, paniers, ...infos } = marche;
   void _ventes;
   return NextResponse.json({
     ...infos,
@@ -56,6 +63,13 @@ export async function GET(_request: Request, { params }: Params) {
       prix: l.prix,
       stickers: [l.sticker1Id, l.sticker2Id, l.sticker3Id],
       creeLe: l.createdAt,
+    })),
+    // Ventes passées en caisse, de la plus récente à la plus ancienne
+    paniers: paniers.map((p) => ({
+      id: p.id,
+      creeLe: p.createdAt,
+      lignes: p.lignes,
+      lots: p.lots.map((l) => l.id),
     })),
   });
 }

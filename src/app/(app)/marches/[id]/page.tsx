@@ -42,18 +42,22 @@ type LigneTableau =
   | { type: "article"; ligne: Ligne; ordre: number }
   | { type: "lot"; lot: Lot; numero: number; ordre: number };
 
-type MarcheDetail = Marche & { lignes: Ligne[]; lots: Lot[] };
+// Vente passée en caisse (un panier)
+type Vente = {
+  id: number;
+  creeLe: string;
+  lignes: { articleId: number; quantite: number; prixUnitaire: number }[];
+  lots: number[];
+};
+
+type MarcheDetail = Marche & { lignes: Ligne[]; lots: Lot[]; paniers: Vente[] };
 
 // Vente en cours (caisse) : pièces à l'unité et lots de stickers
 type PiecePanier = { articleId: number; quantite: number };
 type LotPanier = { cle: number; prix: string; stickers: (number | null)[] };
 
 // Dernière vente validée, pour pouvoir l'annuler
-type DerniereVente = {
-  pieces: { articleId: number; quantite: number; prixUnitaire: number }[];
-  lots: number[];
-  total: number;
-};
+type DerniereVente = { panierId: number; total: number };
 
 const SANS_CATEGORIE = "__aucune__";
 const DELAI_AUTO = 800;
@@ -117,6 +121,7 @@ export default function MarchePage() {
   const [marche, setMarche] = useState<Marche | null>(null);
   const [lignes, setLignes] = useState<Ligne[]>([]);
   const [lots, setLots] = useState<Lot[]>([]);
+  const [ventes, setVentes] = useState<Vente[]>([]);
   const [introuvable, setIntrouvable] = useState(false);
   const [erreurChargement, setErreurChargement] = useState(false);
   const [edition, setEdition] = useState(false);
@@ -135,6 +140,8 @@ export default function MarchePage() {
 
   // Tableaux : enregistrement automatique (comme le suivi mensuel)
   const [rechercheTableau, setRechercheTableau] = useState("");
+  const [vue, setVue] = useState<"article" | "vente">("article");
+  const [venteASupprimer, setVenteASupprimer] = useState<Vente | null>(null);
   // Articles modifiés dans le tableau : leur ligne reste affichée même à 0
   const [touchees, setTouchees] = useState<Set<number>>(new Set());
   const lignesRef = useRef<Ligne[]>([]);
@@ -163,7 +170,8 @@ export default function MarchePage() {
       setIntrouvable(true);
       return;
     }
-    const { lignes: l, lots: lo, ...infos } = m;
+    const { lignes: l, lots: lo, paniers, ...infos } = m;
+    setVentes(paniers);
     setMarche(infos);
     lignesRef.current = l;
     lotsRef.current = lo;
@@ -414,46 +422,33 @@ export default function MarchePage() {
       setErreurCaisse(data?.error ?? "Erreur lors de l'enregistrement de la vente.");
       return;
     }
-    setDerniere({ pieces, lots: data?.lots ?? [], total: totalPanier });
+    setDerniere({ panierId: data.panierId, total: totalPanier });
     setPanier([]);
     setPanierLots([]);
     await rafraichir();
+  }
+
+  // Supprime une vente passée en caisse (pièces et lots retirés des totaux)
+  async function supprimerVente(panierId: number): Promise<boolean> {
+    const res = await fetch(`/api/marches/${id}/paniers/${panierId}`, {
+      method: "DELETE",
+    }).catch(() => null);
+    if (!res?.ok) return false;
+    if (derniere?.panierId === panierId) setDerniere(null);
+    await rafraichir();
+    return true;
   }
 
   async function annulerDerniere() {
     if (!derniere) return;
     setEnvoi(true);
     setErreurCaisse(null);
-    const res = await envoyerVente({
-      lignes: derniere.pieces.map((p) => ({ ...p, quantite: -p.quantite })),
-      supprimerLots: derniere.lots,
-    });
+    const ok = await supprimerVente(derniere.panierId);
     setEnvoi(false);
-    if (!res?.ok) {
-      setErreurCaisse("La vente n'a pas pu être annulée. Réessayez.");
-      return;
-    }
-    setDerniere(null);
-    await rafraichir();
+    if (!ok) setErreurCaisse("La vente n'a pas pu être annulée. Réessayez.");
   }
 
   // ---- Lots (tableau) ----
-
-  async function nouveauLot() {
-    await sauvegarder();
-    const res = await fetch(`/api/marches/${id}/lots`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: "{}",
-    }).catch(() => null);
-    if (!res?.ok) {
-      alert("Le lot n'a pas pu être ajouté. Réessayez.");
-      return;
-    }
-    const lot: Lot = await res.json();
-    lotsRef.current = [...lotsRef.current, lot];
-    setLots(lotsRef.current);
-  }
 
   async function supprimerLot(lot: Lot): Promise<boolean> {
     const res = await fetch(`/api/marches/${id}/lots/${lot.id}`, {
@@ -545,6 +540,42 @@ export default function MarchePage() {
             ...t.lot.stickers.map(nomSticker),
           ]),
     );
+
+  // ---- Vue « par vente » : paniers, panier moyen, articles vendus ensemble ----
+  const lotsParId = new Map(lots.map((l) => [l.id, l]));
+  const nomArticle = (a: number) => parId.get(a)?.nom ?? "Article supprimé";
+  const detailVentes = ventes.map((v) => {
+    const lotsVente = v.lots.flatMap((i) => lotsParId.get(i) ?? []);
+    const stickersVente = lotsVente.flatMap((l) => l.stickers.filter((x): x is number => x !== null));
+    return {
+      vente: v,
+      lots: lotsVente,
+      total:
+        v.lignes.reduce((t, l) => t + l.quantite * l.prixUnitaire, 0) +
+        lotsVente.reduce((t, l) => t + l.prix, 0),
+      pieces: v.lignes.reduce((t, l) => t + l.quantite, 0) + stickersVente.length,
+      // Articles différents du panier, stickers des lots compris
+      articles: [...new Set([...v.lignes.map((l) => l.articleId), ...stickersVente])],
+    };
+  });
+  const nbVentes = detailVentes.length;
+  const panierMoyen = nbVentes ? detailVentes.reduce((t, d) => t + d.total, 0) / nbVentes : 0;
+  const piecesParVente = nbVentes ? detailVentes.reduce((t, d) => t + d.pieces, 0) / nbVentes : 0;
+  const paires = new Map<string, { a: number; b: number; n: number }>();
+  for (const d of detailVentes) {
+    const ids = [...d.articles].sort((x, y) => x - y);
+    for (let i = 0; i < ids.length; i++)
+      for (let j = i + 1; j < ids.length; j++) {
+        const cle = `${ids[i]}-${ids[j]}`;
+        const p = paires.get(cle) ?? { a: ids[i], b: ids[j], n: 0 };
+        p.n += 1;
+        paires.set(cle, p);
+      }
+  }
+  const ensemble = [...paires.values()]
+    .filter((p) => p.n >= 2)
+    .sort((x, y) => y.n - x.n || nomArticle(x.a).localeCompare(nomArticle(y.a), "fr"))
+    .slice(0, 8);
 
   const tuileLot = (
     <button
@@ -876,187 +907,326 @@ export default function MarchePage() {
             )}
           </div>
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
-          <input
-            type="search"
-            className="input max-w-xs"
-            value={rechercheTableau}
-            onChange={(e) => setRechercheTableau(e.target.value)}
-            placeholder="Rechercher un article ou une référence…"
-            aria-label="Rechercher dans le tableau des ventes"
-          />
-          <button className="btn btn-secondary" onClick={nouveauLot}>
-            + Lot de {TAILLE_LOT} stickers
-          </button>
+        <div className="flex flex-wrap items-center gap-3 mb-3">
+          <div className="flex gap-2" role="tablist" aria-label="Affichage des ventes">
+            <button
+              role="tab"
+              aria-selected={vue === "article"}
+              className={`chip ${vue === "article" ? "chip-actif" : ""}`}
+              onClick={() => setVue("article")}
+            >
+              Par article
+            </button>
+            <button
+              role="tab"
+              aria-selected={vue === "vente"}
+              className={`chip ${vue === "vente" ? "chip-actif" : ""}`}
+              onClick={() => setVue("vente")}
+            >
+              Par vente{nbVentes > 0 && ` (${nbVentes})`}
+            </button>
+          </div>
+          {vue === "article" && (
+            <input
+              type="search"
+              className="input max-w-xs"
+              value={rechercheTableau}
+              onChange={(e) => setRechercheTableau(e.target.value)}
+              placeholder="Rechercher un article ou une référence…"
+              aria-label="Rechercher dans le tableau des ventes"
+            />
+          )}
         </div>
-        <div className="card table-wrap">
-          <table className="data min-w-[30rem]">
-            <thead>
-              <tr>
-                <th>Article</th>
-                <th className="text-right">Prix unit.</th>
-                <th className="text-center">Vendu</th>
-                <th className="text-right">CA</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {lignesTableau.length === 0 && (
-                <tr>
-                  <td colSpan={5} className="text-sm text-[var(--muted)]">
-                    {bilan.pieces === 0 && touchees.size === 0 && lots.length === 0
-                      ? "Aucune vente pour l'instant : une ligne s'ajoute à chaque nouvel article vendu."
-                      : "Aucun article ne correspond."}
-                  </td>
-                </tr>
-              )}
-              {lignesTableau.map((t) => {
-                if (t.type === "lot") {
-                  const { lot, numero } = t;
-                  const choisis = lot.stickers.filter((x) => x !== null).length;
-                  return (
-                    <tr key={`l${lot.id}`}>
-                      <td>
-                        <p className="font-medium flex items-center gap-2">
-                          Lot de {TAILLE_LOT} stickers
-                          <span className="text-xs font-normal text-[var(--muted)]">
-                            n° {numero}
-                          </span>
-                          {pointAttente(`l${lot.id}`)}
-                        </p>
-                        <div className="grid gap-2 grid-cols-1 sm:grid-cols-3 mt-2 min-w-[9rem]">
-                          {lot.stickers.map((s, i) => (
-                            <ChoixSticker
-                              key={i}
-                              valeur={s}
-                              options={stickers}
-                              libelle={`Sticker ${i + 1} du lot n° ${numero}`}
-                              onChange={(v) =>
-                                majLot(lot.id, {
-                                  stickers: lot.stickers.map((x, j) => (j === i ? v : x)),
-                                })
+        {vue === "article" ? (
+          <>
+            <div className="card table-wrap">
+              <table className="data min-w-[30rem]">
+                <thead>
+                  <tr>
+                    <th>Article</th>
+                    <th className="text-right">Prix unit.</th>
+                    <th className="text-center">Vendu</th>
+                    <th className="text-right">CA</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {lignesTableau.length === 0 && (
+                    <tr>
+                      <td colSpan={5} className="text-sm text-[var(--muted)]">
+                        {bilan.pieces === 0 && touchees.size === 0 && lots.length === 0
+                          ? "Aucune vente pour l'instant : une ligne s'ajoute à chaque nouvel article vendu."
+                          : "Aucun article ne correspond."}
+                      </td>
+                    </tr>
+                  )}
+                  {lignesTableau.map((t) => {
+                    if (t.type === "lot") {
+                      const { lot, numero } = t;
+                      const choisis = lot.stickers.filter((x) => x !== null).length;
+                      return (
+                        <tr key={`l${lot.id}`}>
+                          <td>
+                            <p className="font-medium flex items-center gap-2">
+                              Lot de {TAILLE_LOT} stickers
+                              <span className="text-xs font-normal text-[var(--muted)]">
+                                n° {numero}
+                              </span>
+                              {pointAttente(`l${lot.id}`)}
+                            </p>
+                            <div className="grid gap-2 grid-cols-1 sm:grid-cols-3 mt-2 min-w-[9rem]">
+                              {lot.stickers.map((s, i) => (
+                                <ChoixSticker
+                                  key={i}
+                                  valeur={s}
+                                  options={stickers}
+                                  libelle={`Sticker ${i + 1} du lot n° ${numero}`}
+                                  onChange={(v) =>
+                                    majLot(lot.id, {
+                                      stickers: lot.stickers.map((x, j) => (j === i ? v : x)),
+                                    })
+                                  }
+                                />
+                              ))}
+                            </div>
+                          </td>
+                          <td>
+                            <input
+                              type="number"
+                              onWheel={(e) => e.currentTarget.blur()}
+                              step="0.01"
+                              min="0"
+                              // Largeur en style : .input (hors layer) impose 100 %
+                              style={{ width: "6rem" }}
+                              className="input !py-1.5 text-right ml-auto"
+                              value={lot.prix}
+                              onChange={(e) =>
+                                majLot(lot.id, { prix: Math.max(0, parseFloat(e.target.value) || 0) })
                               }
+                              aria-label={`Prix du lot n° ${numero}`}
+                              title="Prix du lot entier"
                             />
+                          </td>
+                          <td
+                            className={`text-center tabular-nums ${choisis < TAILLE_LOT ? "text-[var(--warning)]" : ""}`}
+                            title={choisis < TAILLE_LOT ? "Stickers pas tous choisis" : undefined}
+                          >
+                            {choisis}
+                          </td>
+                          <td className="text-right font-semibold tabular-nums">
+                            {formatMontant(lot.prix)}
+                          </td>
+                          <td className="text-right">
+                            <button
+                              className="btn btn-ghost btn-sm"
+                              aria-label={`Supprimer le lot n° ${numero}`}
+                              title="Supprimer ce lot"
+                              onClick={() => setLotASupprimer({ lot, numero })}
+                            >
+                              ✕
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    }
+                    const l = t.ligne;
+                    return (
+                      <tr key={`a${l.articleId}`}>
+                        <td>
+                          <p className="font-medium flex items-center gap-2">
+                            {l.nom}
+                            {pointAttente(`a${l.articleId}`)}
+                          </p>
+                          {l.reference && (
+                            <p className="text-xs text-[var(--muted)]">{l.reference}</p>
+                          )}
+                        </td>
+                        <td>
+                          <input
+                            type="number"
+                            onWheel={(e) => e.currentTarget.blur()}
+                            step="0.01"
+                            min="0"
+                            // Largeur en style : .input (hors layer) impose 100 %
+                              style={{ width: "6rem" }}
+                              className="input !py-1.5 text-right ml-auto"
+                            value={l.prixUnitaire}
+                            onChange={(e) =>
+                              majLigne(
+                                l.articleId,
+                                "prixUnitaire",
+                                Math.max(0, parseFloat(e.target.value) || 0),
+                              )
+                            }
+                            aria-label={`Prix unitaire de ${l.nom}`}
+                          />
+                        </td>
+                        <td>
+                          <input
+                            type="number"
+                            onWheel={(e) => e.currentTarget.blur()}
+                            min="0"
+                            style={{ width: "5rem" }}
+                            className="input !py-1.5 text-center mx-auto"
+                            value={l.quantite || ""}
+                            placeholder="0"
+                            onChange={(e) =>
+                              majLigne(
+                                l.articleId,
+                                "quantite",
+                                Math.max(0, parseInt(e.target.value) || 0),
+                              )
+                            }
+                            aria-label={`Quantité vendue de ${l.nom}`}
+                          />
+                        </td>
+                        <td className="text-right font-semibold tabular-nums">
+                          {formatMontant(l.quantite * l.prixUnitaire)}
+                        </td>
+                        <td></td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+                <tfoot>
+                  <tr className="font-semibold">
+                    <td className="px-4 py-3">Total</td>
+                    <td></td>
+                    <td className="text-center tabular-nums">{bilan.pieces}</td>
+                    <td className="text-right tabular-nums text-[var(--primary)]">
+                      {formatMontant(bilan.ca)}
+                    </td>
+                    <td></td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+            <p className="text-xs text-[var(--muted)] mt-3">
+              Lot de stickers : {formatMontant(marche.prixLot)} par défaut
+              (modifiable dans le marché ou lot par lot). Les pièces vendues sont
+              déduites du stock maison et leur coût de fabrication est retiré du
+              bénéfice.
+            </p>
+          </>
+        ) : (
+          <div className="flex flex-col gap-4">
+            <div className="grid grid-cols-3 gap-4">
+              <Tuile titre="Ventes" valeur={formatNombre(nbVentes)} detail="paniers passés en caisse" />
+              <Tuile
+                titre="Panier moyen"
+                valeur={formatMontant(panierMoyen)}
+                classe="text-[var(--primary)]"
+              />
+              <Tuile
+                titre="Pièces par vente"
+                valeur={piecesParVente.toLocaleString("fr-FR", { maximumFractionDigits: 1 })}
+                detail="en moyenne"
+              />
+            </div>
+
+            <div className="card p-4">
+              <h3 className="font-semibold mb-1">Souvent vendus ensemble</h3>
+              <p className="text-xs text-[var(--muted)] mb-3">
+                Articles partis dans une même vente au moins deux fois
+                (stickers des lots compris).
+              </p>
+              {ensemble.length === 0 ? (
+                <p className="text-sm text-[var(--muted)]">
+                  Pas encore de combinaison vendue plusieurs fois.
+                </p>
+              ) : (
+                <ul className="flex flex-col gap-2">
+                  {ensemble.map((p) => (
+                    <li key={`${p.a}-${p.b}`} className="flex items-center gap-2 text-sm">
+                      <span className="flex-1 min-w-0">
+                        {nomArticle(p.a)} <span className="text-[var(--muted)]">+</span>{" "}
+                        {nomArticle(p.b)}
+                      </span>
+                      <span className="badge badge-primary shrink-0">
+                        {p.n} ventes
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div className="card table-wrap">
+              <table className="data min-w-[30rem]">
+                <thead>
+                  <tr>
+                    <th>Heure</th>
+                    <th>Contenu</th>
+                    <th className="text-center">Pièces</th>
+                    <th className="text-right">Total</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {detailVentes.length === 0 && (
+                    <tr>
+                      <td colSpan={5} className="text-sm text-[var(--muted)]">
+                        Aucune vente passée en caisse pour l&apos;instant.
+                      </td>
+                    </tr>
+                  )}
+                  {detailVentes.map((d) => (
+                    <tr key={d.vente.id}>
+                      <td className="whitespace-nowrap tabular-nums text-[var(--muted)]">
+                        {new Date(d.vente.creeLe).toLocaleString("fr-FR", {
+                          weekday: "short",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </td>
+                      <td>
+                        <ul className="flex flex-col gap-0.5">
+                          {d.vente.lignes.map((l) => (
+                            <li key={l.articleId}>
+                              {l.quantite} × {nomArticle(l.articleId)}
+                            </li>
                           ))}
-                        </div>
+                          {d.lots.map((lot) => (
+                            <li key={lot.id}>
+                              Lot de {TAILLE_LOT} stickers{" "}
+                              <span className="text-[var(--muted)]">
+                                (
+                                {lot.stickers
+                                  .map((x) => (x === null ? "non choisi" : nomArticle(x)))
+                                  .join(", ")}
+                                )
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
                       </td>
-                      <td className="align-top">
-                        <input
-                          type="number"
-                          onWheel={(e) => e.currentTarget.blur()}
-                          step="0.01"
-                          min="0"
-                          // Largeur en style : .input (hors layer) impose 100 %
-                          style={{ width: "6rem" }}
-                          className="input !py-1.5 text-right ml-auto"
-                          value={lot.prix}
-                          onChange={(e) =>
-                            majLot(lot.id, { prix: Math.max(0, parseFloat(e.target.value) || 0) })
-                          }
-                          aria-label={`Prix du lot n° ${numero}`}
-                          title="Prix du lot entier"
-                        />
+                      <td className="text-center tabular-nums">{d.pieces}</td>
+                      <td className="text-right font-semibold tabular-nums">
+                        {formatMontant(d.total)}
                       </td>
-                      <td
-                        className={`text-center tabular-nums align-top pt-5 ${choisis < TAILLE_LOT ? "text-[var(--warning)]" : ""}`}
-                        title={choisis < TAILLE_LOT ? "Stickers pas tous choisis" : undefined}
-                      >
-                        {choisis}
-                      </td>
-                      <td className="text-right font-semibold tabular-nums align-top pt-5">
-                        {formatMontant(lot.prix)}
-                      </td>
-                      <td className="text-right align-top">
+                      <td className="text-right">
                         <button
                           className="btn btn-ghost btn-sm"
-                          aria-label={`Supprimer le lot n° ${numero}`}
-                          title="Supprimer ce lot"
-                          onClick={() => setLotASupprimer({ lot, numero })}
+                          aria-label="Supprimer cette vente"
+                          title="Supprimer cette vente"
+                          onClick={() => setVenteASupprimer(d.vente)}
                         >
                           ✕
                         </button>
                       </td>
                     </tr>
-                  );
-                }
-                const l = t.ligne;
-                return (
-                  <tr key={`a${l.articleId}`}>
-                    <td>
-                      <p className="font-medium flex items-center gap-2">
-                        {l.nom}
-                        {pointAttente(`a${l.articleId}`)}
-                      </p>
-                      {l.reference && (
-                        <p className="text-xs text-[var(--muted)]">{l.reference}</p>
-                      )}
-                    </td>
-                    <td>
-                      <input
-                        type="number"
-                        onWheel={(e) => e.currentTarget.blur()}
-                        step="0.01"
-                        min="0"
-                        // Largeur en style : .input (hors layer) impose 100 %
-                          style={{ width: "6rem" }}
-                          className="input !py-1.5 text-right ml-auto"
-                        value={l.prixUnitaire}
-                        onChange={(e) =>
-                          majLigne(
-                            l.articleId,
-                            "prixUnitaire",
-                            Math.max(0, parseFloat(e.target.value) || 0),
-                          )
-                        }
-                        aria-label={`Prix unitaire de ${l.nom}`}
-                      />
-                    </td>
-                    <td>
-                      <input
-                        type="number"
-                        onWheel={(e) => e.currentTarget.blur()}
-                        min="0"
-                        style={{ width: "5rem" }}
-                        className="input !py-1.5 text-center mx-auto"
-                        value={l.quantite || ""}
-                        placeholder="0"
-                        onChange={(e) =>
-                          majLigne(
-                            l.articleId,
-                            "quantite",
-                            Math.max(0, parseInt(e.target.value) || 0),
-                          )
-                        }
-                        aria-label={`Quantité vendue de ${l.nom}`}
-                      />
-                    </td>
-                    <td className="text-right font-semibold tabular-nums">
-                      {formatMontant(l.quantite * l.prixUnitaire)}
-                    </td>
-                    <td></td>
-                  </tr>
-                );
-              })}
-            </tbody>
-            <tfoot>
-              <tr className="font-semibold">
-                <td className="px-4 py-3">Total</td>
-                <td></td>
-                <td className="text-center tabular-nums">{bilan.pieces}</td>
-                <td className="text-right tabular-nums text-[var(--primary)]">
-                  {formatMontant(bilan.ca)}
-                </td>
-                <td></td>
-              </tr>
-            </tfoot>
-          </table>
-        </div>
-        <p className="text-xs text-[var(--muted)] mt-3">
-          Lot de stickers : {formatMontant(marche.prixLot)} par défaut
-          (modifiable dans le marché ou lot par lot). Les pièces vendues sont
-          déduites du stock maison et leur coût de fabrication est retiré du
-          bénéfice.
-        </p>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="text-xs text-[var(--muted)]">
+              Chaque passage en caisse compte pour une vente. Les corrections
+              faites dans la vue « Par article » ne modifient pas les ventes
+              déjà passées. Supprimer une vente retire ses pièces et ses lots
+              des totaux du marché.
+            </p>
+          </div>
+        )}
       </section>
 
       <ConfirmationSuppression
@@ -1078,6 +1248,27 @@ export default function MarchePage() {
             . Ils reviendront dans le stock maison.
           </p>
         )}
+      </ConfirmationSuppression>
+
+      <ConfirmationSuppression
+        open={venteASupprimer !== null}
+        titre="Supprimer la vente"
+        onClose={() => setVenteASupprimer(null)}
+        onConfirmer={() => supprimerVente(venteASupprimer!.id)}
+      >
+        <p>
+          Supprimer cette vente de{" "}
+          <strong>
+            {formatMontant(
+              detailVentes.find((d) => d.vente.id === venteASupprimer?.id)?.total ?? 0,
+            )}
+          </strong>{" "}
+          ?
+        </p>
+        <p className="text-[var(--muted)]">
+          Ses pièces et ses lots de stickers seront retirés des totaux du
+          marché et reviendront dans le stock maison.
+        </p>
       </ConfirmationSuppression>
 
       <FormulaireMarche

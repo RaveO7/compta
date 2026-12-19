@@ -58,6 +58,7 @@ model Article {
   lotsSticker1 LotMarche[] @relation("LotSticker1")
   lotsSticker2 LotMarche[] @relation("LotSticker2")
   lotsSticker3 LotMarche[] @relation("LotSticker3")
+  lignesPanier PanierLigne[]
 
   @@index([categorie])
 }
@@ -156,8 +157,9 @@ model Marche {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
-  ventes VenteMarche[]
-  lots   LotMarche[]
+  ventes  VenteMarche[]
+  lots    LotMarche[]
+  paniers PanierMarche[]
 
   @@index([dateDebut])
 }
@@ -192,8 +194,40 @@ model LotMarche {
   sticker2Id Int?
   sticker3   Article? @relation("LotSticker3", fields: [sticker3Id], references: [id], onDelete: SetNull)
   sticker3Id Int?
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  // Vente (panier) de la caisse dans laquelle le lot est parti
+  panier     PanierMarche? @relation(fields: [panierId], references: [id], onDelete: SetNull)
+  panierId   Int?
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
 
   @@index([marcheId])
+  @@index([panierId])
+}
+
+// Vente passée en caisse sur un marché (un client, un panier) : sert à voir
+// ce qui part ensemble et le panier moyen. Les totaux par article restent
+// dans VenteMarche, corrigeables dans le tableau.
+model PanierMarche {
+  id        Int      @id @default(autoincrement())
+  marche    Marche   @relation(fields: [marcheId], references: [id], onDelete: Cascade)
+  marcheId  Int
+  createdAt DateTime @default(now())
+
+  lignes PanierLigne[]
+  lots   LotMarche[]
+
+  @@index([marcheId])
+}
+
+// Article vendu à l'unité dans un panier
+model PanierLigne {
+  id           Int          @id @default(autoincrement())
+  panier       PanierMarche @relation(fields: [panierId], references: [id], onDelete: Cascade)
+  panierId     Int
+  article      Article      @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  articleId    Int
+  quantite     Int
+  prixUnitaire Float
+
+  @@index([panierId])
 }

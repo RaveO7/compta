@@ -43,21 +43,18 @@ export async function PUT(request: Request, { params }: Params) {
   return NextResponse.json(vente);
 }
 
-// Vente rapide : ajoute des pièces (quantités relatives, négatives pour
-// annuler la dernière vente) et des lots de stickers, d'un seul coup.
+// Vente passée en caisse : un panier (pièces à l'unité et lots de
+// stickers) ajouté aux totaux du marché.
 // Body : { lignes: [{ articleId, quantite, prixUnitaire }],
-//          lots: [{ prix, stickers: [id|null ×3] }], supprimerLots: [id] }
+//          lots: [{ prix, stickers: [id|null ×3] }] }
 export async function POST(request: Request, { params }: Params) {
   const marcheId = Number((await params).id);
   const body = await lireCorps(request);
   if (!body) return erreur("Requête invalide.");
   const lignesBrutes = Array.isArray(body.lignes) ? body.lignes : [];
   const lotsBruts = Array.isArray(body.lots) ? body.lots : [];
-  const aSupprimer = Array.isArray(body.supprimerLots) ? body.supprimerLots : [];
-  if (lignesBrutes.length + lotsBruts.length + aSupprimer.length === 0)
-    return erreur("Aucun article vendu.");
-  if (lignesBrutes.length > 500 || lotsBruts.length > 100 || aSupprimer.length > 100)
-    return erreur("Trop de lignes.");
+  if (lignesBrutes.length + lotsBruts.length === 0) return erreur("Aucun article vendu.");
+  if (lignesBrutes.length > 500 || lotsBruts.length > 100) return erreur("Trop de lignes.");
 
   const lignes: { articleId: number; quantite: number; prixUnitaire: number }[] = [];
   for (const l of lignesBrutes) {
@@ -65,8 +62,8 @@ export async function POST(request: Request, { params }: Params) {
     const quantite = lireEntier(l?.quantite);
     const prixUnitaire = lireFrais(l?.prixUnitaire);
     if (articleId === null || articleId <= 0) return erreur("Article invalide.");
-    if (quantite === null || quantite === 0 || Math.abs(quantite) > 10000)
-      return erreur("La quantité doit être un nombre entier non nul.");
+    if (quantite === null || quantite < 1 || quantite > 10000)
+      return erreur("La quantité doit être un nombre entier positif.");
     if (prixUnitaire === null) return erreur("Le prix doit être un montant positif.");
     lignes.push({ articleId, quantite, prixUnitaire });
   }
@@ -78,12 +75,6 @@ export async function POST(request: Request, { params }: Params) {
     if (!stickers) return erreur("Stickers du lot invalides.");
     lots.push({ prix, stickers });
   }
-  const idsLots: number[] = [];
-  for (const x of aSupprimer) {
-    const id = lireEntier(x);
-    if (id === null) return erreur("Lot invalide.");
-    idsLots.push(id);
-  }
 
   if (!(await marcheExiste(marcheId))) return erreur("Marché introuvable.", 404);
   if (
@@ -94,36 +85,24 @@ export async function POST(request: Request, { params }: Params) {
   )
     return erreur("Article introuvable.", 404);
 
-  const crees = await prisma.$transaction(async (tx) => {
+  const panier = await prisma.$transaction(async (tx) => {
+    const panier = await tx.panierMarche.create({
+      data: { marcheId, lignes: { create: lignes } },
+      select: { id: true },
+    });
     for (const l of lignes) {
       // Le prix saisi à la création ; ensuite, celui du tableau est conservé
       await tx.venteMarche.upsert({
         where: { marcheId_articleId: { marcheId, articleId: l.articleId } },
-        create: {
-          marcheId,
-          articleId: l.articleId,
-          quantite: Math.max(0, l.quantite),
-          prixUnitaire: l.prixUnitaire,
-        },
+        create: { marcheId, ...l },
         update: { quantite: { increment: l.quantite } },
       });
     }
-    if (lignes.some((l) => l.quantite < 0))
-      await tx.venteMarche.updateMany({
-        where: { marcheId, quantite: { lt: 0 } },
-        data: { quantite: 0 },
+    for (const l of lots)
+      await tx.lotMarche.create({
+        data: { marcheId, panierId: panier.id, prix: l.prix, ...colonnesStickers(l.stickers) },
       });
-    if (idsLots.length)
-      await tx.lotMarche.deleteMany({ where: { marcheId, id: { in: idsLots } } });
-    const ids: number[] = [];
-    for (const l of lots) {
-      const lot = await tx.lotMarche.create({
-        data: { marcheId, prix: l.prix, ...colonnesStickers(l.stickers) },
-        select: { id: true },
-      });
-      ids.push(lot.id);
-    }
-    return ids;
+    return panier;
   });
-  return NextResponse.json({ ok: true, lots: crees }, { status: 201 });
+  return NextResponse.json({ ok: true, panierId: panier.id }, { status: 201 });
 }

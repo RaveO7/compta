@@ -35,10 +35,31 @@ CREATE TABLE "LotMarche" (
     "sticker1Id" INTEGER,
     "sticker2Id" INTEGER,
     "sticker3Id" INTEGER,
+    "panierId" INTEGER,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "LotMarche_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "PanierMarche" (
+    "id" SERIAL NOT NULL,
+    "marcheId" INTEGER NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "PanierMarche_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "PanierLigne" (
+    "id" SERIAL NOT NULL,
+    "panierId" INTEGER NOT NULL,
+    "articleId" INTEGER NOT NULL,
+    "quantite" INTEGER NOT NULL,
+    "prixUnitaire" DOUBLE PRECISION NOT NULL,
+
+    CONSTRAINT "PanierLigne_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateIndex
@@ -52,6 +73,15 @@ CREATE UNIQUE INDEX "VenteMarche_marcheId_articleId_key" ON "VenteMarche"("march
 
 -- CreateIndex
 CREATE INDEX "LotMarche_marcheId_idx" ON "LotMarche"("marcheId");
+
+-- CreateIndex
+CREATE INDEX "LotMarche_panierId_idx" ON "LotMarche"("panierId");
+
+-- CreateIndex
+CREATE INDEX "PanierMarche_marcheId_idx" ON "PanierMarche"("marcheId");
+
+-- CreateIndex
+CREATE INDEX "PanierLigne_panierId_idx" ON "PanierLigne"("panierId");
 
 -- AddForeignKey
 ALTER TABLE "VenteMarche" ADD CONSTRAINT "VenteMarche_marcheId_fkey" FOREIGN KEY ("marcheId") REFERENCES "Marche"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -70,3 +100,15 @@ ALTER TABLE "LotMarche" ADD CONSTRAINT "LotMarche_sticker2Id_fkey" FOREIGN KEY (
 
 -- AddForeignKey
 ALTER TABLE "LotMarche" ADD CONSTRAINT "LotMarche_sticker3Id_fkey" FOREIGN KEY ("sticker3Id") REFERENCES "Article"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "LotMarche" ADD CONSTRAINT "LotMarche_panierId_fkey" FOREIGN KEY ("panierId") REFERENCES "PanierMarche"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "PanierMarche" ADD CONSTRAINT "PanierMarche_marcheId_fkey" FOREIGN KEY ("marcheId") REFERENCES "Marche"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "PanierLigne" ADD CONSTRAINT "PanierLigne_panierId_fkey" FOREIGN KEY ("panierId") REFERENCES "PanierMarche"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "PanierLigne" ADD CONSTRAINT "PanierLigne_articleId_fkey" FOREIGN KEY ("articleId") REFERENCES "Article"("id") ON DELETE CASCADE ON UPDATE CASCADE;
