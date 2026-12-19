@@ -137,7 +137,6 @@ export default function MarchePage() {
   const [erreurChargement, setErreurChargement] = useState(false);
   const [edition, setEdition] = useState(false);
   // Lot dont la suppression attend confirmation, avec son numéro affiché
-  const [lotASupprimer, setLotASupprimer] = useState<{ lot: Lot; numero: number } | null>(null);
 
   // Caisse
   const [recherche, setRecherche] = useState("");
@@ -477,20 +476,6 @@ export default function MarchePage() {
     const ok = await supprimerVente(derniere.panierId);
     setEnvoi(false);
     if (!ok) setErreurCaisse("La vente n'a pas pu être annulée. Réessayez.");
-  }
-
-  // ---- Lots (tableau) ----
-
-  async function supprimerLot(lot: Lot): Promise<boolean> {
-    const res = await fetch(`/api/marches/${id}/lots/${lot.id}`, {
-      method: "DELETE",
-    }).catch(() => null);
-    if (!res?.ok) return false;
-    modifsRef.current.delete(`l${lot.id}`);
-    setEnAttente(new Set(modifsRef.current.keys()));
-    lotsRef.current = lotsRef.current.filter((l) => l.id !== lot.id);
-    setLots(lotsRef.current);
-    return true;
   }
 
   if (introuvable)
@@ -1061,16 +1046,7 @@ export default function MarchePage() {
                           <td className="text-right font-semibold tabular-nums">
                             {formatMontant(lot.prix)}
                           </td>
-                          <td className="text-right">
-                            <button
-                              className="btn btn-ghost btn-sm"
-                              aria-label={`Supprimer le lot n° ${numero}`}
-                              title="Supprimer ce lot"
-                              onClick={() => setLotASupprimer({ lot, numero })}
-                            >
-                              ✕
-                            </button>
-                          </td>
+                          <td></td>
                         </tr>
                       );
                     }
@@ -1297,27 +1273,6 @@ export default function MarchePage() {
           </div>
         )}
       </section>
-
-      <ConfirmationSuppression
-        open={lotASupprimer !== null}
-        titre="Supprimer le lot de stickers"
-        onClose={() => setLotASupprimer(null)}
-        onConfirmer={() => supprimerLot(lotASupprimer!.lot)}
-      >
-        <p>
-          Supprimer le lot <strong>n° {lotASupprimer?.numero}</strong> (
-          {formatMontant(lotASupprimer?.lot.prix ?? 0)}) ?
-        </p>
-        {lotASupprimer && lotASupprimer.lot.stickers.some((s) => s !== null) && (
-          <p className="text-[var(--muted)]">
-            Stickers :{" "}
-            {lotASupprimer.lot.stickers
-              .map((s) => (s === null ? "non choisi" : (parId.get(s)?.nom ?? "?")))
-              .join(", ")}
-            . Ils reviendront dans le stock maison.
-          </p>
-        )}
-      </ConfirmationSuppression>
 
       <ConfirmationSuppression
         open={venteASupprimer !== null}
