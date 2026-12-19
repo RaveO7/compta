@@ -211,8 +211,8 @@ model PanierMarche {
   id        Int      @id @default(autoincrement())
   marche    Marche   @relation(fields: [marcheId], references: [id], onDelete: Cascade)
   marcheId  Int
-  // Moyen de paiement : "especes" ou "carte" (vide pour les ventes plus anciennes)
-  paiement  String?
+  // Moyen de paiement : "especes" ou "carte"
+  paiement  String   @default("especes")
   createdAt DateTime @default(now())
 
   lignes PanierLigne[]
