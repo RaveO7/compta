@@ -97,37 +97,38 @@ export default function FormulaireMarche({
       onClose={onClose}
       title={marche ? "Modifier le marché" : "Nouveau marché"}
     >
-      <form onSubmit={enregistrer} className="flex flex-col gap-4">
-        <div>
-          <label className="label" htmlFor="marche-nom">
-            Nom *
-          </label>
-          <input
-            id="marche-nom"
-            className="input"
-            value={form.nom}
-            autoFocus
-            onChange={(e) => setForm({ ...form, nom: e.target.value })}
-            placeholder="Ex : Marché de Noël de Nice"
-          />
+      <form onSubmit={enregistrer} className="flex flex-col gap-3">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <label className="label" htmlFor="marche-nom">
+              Nom *
+            </label>
+            <input
+              id="marche-nom"
+              className="input"
+              value={form.nom}
+              autoFocus
+              onChange={(e) => setForm({ ...form, nom: e.target.value })}
+              placeholder="Ex : Marché de Noël de Nice"
+            />
+          </div>
+          <div>
+            <label className="label" htmlFor="marche-lieu">
+              Lieu
+            </label>
+            <input
+              id="marche-lieu"
+              className="input"
+              value={form.lieu}
+              onChange={(e) => setForm({ ...form, lieu: e.target.value })}
+              placeholder="Ville, adresse…"
+            />
+          </div>
         </div>
         <div>
-          <label className="label" htmlFor="marche-lieu">
-            Lieu
-          </label>
-          <input
-            id="marche-lieu"
-            className="input"
-            value={form.lieu}
-            onChange={(e) => setForm({ ...form, lieu: e.target.value })}
-            placeholder="Ville, adresse…"
-          />
-        </div>
-        <fieldset className="flex flex-col gap-2">
-          <legend className="label">Dates</legend>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 grid-cols-2">
             <div>
-              <label className="text-xs text-[var(--muted)]" htmlFor="marche-debut">
+              <label className="label" htmlFor="marche-debut">
                 Début *
               </label>
               <input
@@ -140,7 +141,7 @@ export default function FormulaireMarche({
               />
             </div>
             <div>
-              <label className="text-xs text-[var(--muted)]" htmlFor="marche-fin">
+              <label className="label" htmlFor="marche-fin">
                 Fin
               </label>
               <input
@@ -153,63 +154,65 @@ export default function FormulaireMarche({
               />
             </div>
           </div>
-          <p className="text-xs text-[var(--muted)]">
+          <p className="text-xs text-[var(--muted)] mt-1">
             Laissez la fin vide pour un marché d&apos;un seul jour.
           </p>
-        </fieldset>
-        <div>
-          <label className="label" htmlFor="marche-inscription">
-            Prix de l&apos;inscription (€)
-          </label>
-          <input
-            id="marche-inscription"
-            className="input"
-            type="number"
-            min="0"
-            step="0.01"
-            inputMode="decimal"
-            value={form.prixInscription}
-            onChange={(e) => setForm({ ...form, prixInscription: e.target.value })}
-            placeholder="0"
-          />
         </div>
         <div>
-          <label className="label" htmlFor="marche-lot">
-            Prix d&apos;un lot de 3 stickers (€)
-          </label>
-          <input
-            id="marche-lot"
-            className="input"
-            type="number"
-            min="0"
-            step="0.01"
-            inputMode="decimal"
-            value={form.prixLot}
-            onChange={(e) => setForm({ ...form, prixLot: e.target.value })}
-            placeholder="7"
-          />
+          <div className="grid gap-3 grid-cols-3">
+            <div>
+              <label className="label" htmlFor="marche-inscription">
+                Inscription (€)
+              </label>
+              <input
+                id="marche-inscription"
+                className="input"
+                type="number"
+                min="0"
+                step="0.01"
+                inputMode="decimal"
+                value={form.prixInscription}
+                onChange={(e) => setForm({ ...form, prixInscription: e.target.value })}
+                placeholder="0"
+              />
+            </div>
+            <div>
+              <label className="label" htmlFor="marche-lot">
+                Lot de 3 (€)
+              </label>
+              <input
+                id="marche-lot"
+                className="input"
+                type="number"
+                min="0"
+                step="0.01"
+                inputMode="decimal"
+                value={form.prixLot}
+                onChange={(e) => setForm({ ...form, prixLot: e.target.value })}
+                placeholder="7"
+              />
+            </div>
+            <div>
+              <label className="label" htmlFor="marche-carte">
+                Frais CB (%)
+              </label>
+              <input
+                id="marche-carte"
+                className="input"
+                type="number"
+                min="0"
+                max="100"
+                step="0.01"
+                inputMode="decimal"
+                value={form.fraisCarte}
+                onChange={(e) => setForm({ ...form, fraisCarte: e.target.value })}
+                placeholder={String(FRAIS_CARTE_DEFAUT)}
+              />
+            </div>
+          </div>
           <p className="text-xs text-[var(--muted)] mt-1">
-            Proposé par défaut pour chaque lot vendu ; modifiable lot par lot.
-          </p>
-        </div>
-        <div>
-          <label className="label" htmlFor="marche-carte">
-            Frais de carte bancaire (%)
-          </label>
-          <input
-            id="marche-carte"
-            className="input"
-            type="number"
-            min="0"
-            max="100"
-            step="0.01"
-            inputMode="decimal"
-            value={form.fraisCarte}
-            onChange={(e) => setForm({ ...form, fraisCarte: e.target.value })}
-            placeholder={String(FRAIS_CARTE_DEFAUT)}
-          />
-          <p className="text-xs text-[var(--muted)] mt-1">
-            Prélevés sur les ventes payées par carte, déduits du bénéfice.
+            Prix du lot de 3 stickers proposé par défaut (modifiable lot par lot) ;
+            frais CB déduits du bénéfice sur les ventes par carte.
           </p>
         </div>
         <div>
@@ -230,7 +233,7 @@ export default function FormulaireMarche({
             {erreur}
           </p>
         )}
-        <div className="flex gap-2 justify-end pt-2">
+        <div className="flex gap-2 justify-end pt-1">
           <button type="button" className="btn btn-secondary" onClick={onClose}>
             Annuler
           </button>
