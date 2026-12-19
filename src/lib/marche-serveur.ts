@@ -1,7 +1,13 @@
 import { lireFrais } from "@/lib/frais";
 import { lireDate } from "@/lib/periode";
 import { prisma } from "@/lib/prisma";
-import { TAILLE_LOT, bilanMarche } from "@/lib/marche";
+import {
+  FRAIS_CARTE_DEFAUT,
+  TAILLE_LOT,
+  bilanMarche,
+  montantFraisCarte,
+  totalPanier,
+} from "@/lib/marche";
 import { lireEntier } from "@/lib/stock-maison";
 
 type ChampsMarche = {
@@ -12,6 +18,7 @@ type ChampsMarche = {
   dateFin?: Date | null;
   prixInscription?: number;
   prixLot?: number;
+  fraisCarte?: number;
 };
 
 const texte = (v: unknown) =>
@@ -43,6 +50,15 @@ export function lireMarche(
     if (prix === null)
       return { erreur: "Le prix du lot de stickers doit être un montant positif." };
     data.prixLot = prix;
+  }
+  if ("fraisCarte" in body) {
+    const taux =
+      body.fraisCarte === "" || body.fraisCarte === null
+        ? FRAIS_CARTE_DEFAUT
+        : lireFrais(body.fraisCarte, 100);
+    if (taux === null)
+      return { erreur: "Les frais de carte doivent être un pourcentage entre 0 et 100." };
+    data.fraisCarte = taux;
   }
 
   let dateDebut = actuel?.dateDebut ?? null;
@@ -121,11 +137,34 @@ export function coutsLot(l: LotAvecStickers) {
   };
 }
 
-// Bilan d'un marché à partir de ses lignes de vente et de ses lots
+// Ventes payées par carte d'un marché : de quoi calculer leur total
+export const inclurePaniersCarte = {
+  where: { paiement: "carte" },
+  select: {
+    lignes: { select: { quantite: true, prixUnitaire: true } },
+    lots: { select: { prix: true } },
+  },
+};
+
+type PanierCarte = {
+  lignes: { quantite: number; prixUnitaire: number }[];
+  lots: { prix: number }[];
+};
+
+export function caCarte(paniers: PanierCarte[]): number {
+  return paniers.reduce(
+    (t, p) => t + totalPanier(p.lignes, p.lots.map((l) => l.prix)),
+    0,
+  );
+}
+
+// Bilan d'un marché à partir de ses lignes de vente, de ses lots et de ses
+// ventes payées par carte
 export function bilanDe(
-  m: { prixInscription: number },
+  m: { prixInscription: number; fraisCarte: number },
   ventes: { quantite: number; prixUnitaire: number; article: { coutUnitaire: number } }[],
   lots: LotAvecStickers[],
+  paniersCarte: PanierCarte[],
 ) {
   return bilanMarche(
     ventes.map((v) => ({
@@ -135,6 +174,7 @@ export function bilanDe(
     })),
     lots.map(coutsLot),
     m.prixInscription,
+    { ca: caCarte(paniersCarte), taux: m.fraisCarte },
   );
 }
 
@@ -156,7 +196,14 @@ export type VenteMarcheArticle = {
 
 export async function ventesMarchesParArticle(): Promise<{
   ventes: VenteMarcheArticle[];
-  marches: { id: number; nom: string; mois: string; prixInscription: number }[];
+  // fraisCarte : montant des frais de carte du marché (€)
+  marches: {
+    id: number;
+    nom: string;
+    mois: string;
+    prixInscription: number;
+    fraisCarte: number;
+  }[];
 }> {
   const article = { select: { id: true, nom: true, categorie: true, coutUnitaire: true } };
   const marches = await prisma.marche.findMany({
@@ -164,6 +211,7 @@ export async function ventesMarchesParArticle(): Promise<{
     include: {
       ventes: { where: { quantite: { gt: 0 } }, include: { article } },
       lots: { include: { sticker1: article, sticker2: article, sticker3: article } },
+      paniers: inclurePaniersCarte,
     },
   });
   const ventes: VenteMarcheArticle[] = [];
@@ -219,6 +267,7 @@ export async function ventesMarchesParArticle(): Promise<{
       nom: m.nom,
       mois: m.dateDebut.toISOString().slice(0, 7),
       prixInscription: m.prixInscription,
+      fraisCarte: montantFraisCarte(caCarte(m.paniers), m.fraisCarte),
     })),
   };
 }
