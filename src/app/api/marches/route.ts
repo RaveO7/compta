@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { bilanMarche } from "@/lib/marche";
-import { lireMarche } from "@/lib/marche-serveur";
+import { bilanDe, inclureLots, lireMarche } from "@/lib/marche-serveur";
 import { lireCorps } from "@/lib/stock-maison";
 
 // Marchés, du plus récent au plus ancien, avec leur bilan
@@ -16,19 +15,13 @@ export async function GET() {
           article: { select: { coutUnitaire: true } },
         },
       },
+      lots: inclureLots,
     },
   });
   return NextResponse.json(
-    marches.map(({ ventes, ...m }) => ({
+    marches.map(({ ventes, lots, ...m }) => ({
       ...m,
-      bilan: bilanMarche(
-        ventes.map((v) => ({
-          quantite: v.quantite,
-          prixUnitaire: v.prixUnitaire,
-          coutUnitaire: v.article.coutUnitaire,
-        })),
-        m.prixInscription,
-      ),
+      bilan: bilanDe(m, ventes, lots),
     })),
   );
 }
@@ -46,6 +39,7 @@ export async function POST(request: Request) {
       dateDebut: data.dateDebut!,
       dateFin: data.dateFin ?? null,
       prixInscription: data.prixInscription ?? 0,
+      prixLot: data.prixLot ?? 7,
       lieu: data.lieu ?? null,
       notes: data.notes ?? null,
     },

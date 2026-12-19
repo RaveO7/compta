@@ -13,6 +13,7 @@ export type Marche = {
   dateDebut: string;
   dateFin: string | null;
   prixInscription: number;
+  prixLot: number;
 };
 
 function formVide() {
@@ -23,6 +24,7 @@ function formVide() {
     dateDebut: aujourdhui(),
     dateFin: "",
     prixInscription: "",
+    prixLot: "7",
   };
 }
 
@@ -34,6 +36,7 @@ function versForm(m: Marche) {
     dateDebut: jour(m.dateDebut),
     dateFin: m.dateFin ? jour(m.dateFin) : "",
     prixInscription: m.prixInscription ? String(m.prixInscription) : "",
+    prixLot: String(m.prixLot),
   };
 }
 
@@ -166,6 +169,25 @@ export default function FormulaireMarche({
             onChange={(e) => setForm({ ...form, prixInscription: e.target.value })}
             placeholder="0"
           />
+        </div>
+        <div>
+          <label className="label" htmlFor="marche-lot">
+            Prix d&apos;un lot de 3 stickers (€)
+          </label>
+          <input
+            id="marche-lot"
+            className="input"
+            type="number"
+            min="0"
+            step="0.01"
+            inputMode="decimal"
+            value={form.prixLot}
+            onChange={(e) => setForm({ ...form, prixLot: e.target.value })}
+            placeholder="7"
+          />
+          <p className="text-xs text-[var(--muted)] mt-1">
+            Proposé par défaut pour chaque lot vendu ; modifiable lot par lot.
+          </p>
         </div>
         <div>
           <label className="label" htmlFor="marche-notes">

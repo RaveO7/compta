@@ -5,19 +5,23 @@ import { lireCorps } from "@/lib/stock-maison";
 
 type Params = { params: Promise<{ id: string }> };
 
-// Un marché et toutes ses ventes, de la plus récente à la plus ancienne
+// Un marché, une ligne par article (comme le suivi mensuel : prix du marché
+// s'il a déjà été saisi, sinon prix par défaut de l'article) et ses lots
 export async function GET(_request: Request, { params }: Params) {
   const id = Number((await params).id);
   const marche = Number.isInteger(id)
     ? await prisma.marche.findUnique({
         where: { id },
         include: {
-          ventes: {
-            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-            include: {
-              article: {
-                select: { nom: true, reference: true, coutUnitaire: true },
-              },
+          ventes: true,
+          lots: {
+            orderBy: { id: "asc" },
+            select: {
+              id: true,
+              prix: true,
+              sticker1Id: true,
+              sticker2Id: true,
+              sticker3Id: true,
             },
           },
         },
@@ -25,7 +29,31 @@ export async function GET(_request: Request, { params }: Params) {
     : null;
   if (!marche)
     return NextResponse.json({ error: "Marché introuvable." }, { status: 404 });
-  return NextResponse.json(marche);
+
+  const articles = await prisma.article.findMany({ orderBy: { nom: "asc" } });
+  const parArticle = new Map(marche.ventes.map((v) => [v.articleId, v]));
+  const { ventes: _ventes, lots, ...infos } = marche;
+  void _ventes;
+  return NextResponse.json({
+    ...infos,
+    lignes: articles.map((a) => {
+      const v = parArticle.get(a.id);
+      return {
+        articleId: a.id,
+        nom: a.nom,
+        reference: a.reference,
+        categorie: a.categorie,
+        coutUnitaire: a.coutUnitaire,
+        quantite: v?.quantite ?? 0,
+        prixUnitaire: v ? v.prixUnitaire : a.prixDefaut,
+      };
+    }),
+    lots: lots.map((l) => ({
+      id: l.id,
+      prix: l.prix,
+      stickers: [l.sticker1Id, l.sticker2Id, l.sticker3Id],
+    })),
+  });
 }
 
 export async function PATCH(request: Request, { params }: Params) {

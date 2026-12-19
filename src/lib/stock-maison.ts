@@ -9,7 +9,7 @@ export type StockArticle = {
   fabrique: number; // pièces fabriquées / achetées
   sorties: number; // sorties hors boutique (vente directe, don, casse…), en positif
   inventaire: number; // corrections d'inventaire cumulées (signées)
-  marche: number; // vendu sur les marchés (pris dans le stock à la maison)
+  marche: number; // vendu sur les marchés, lots compris (pris dans le stock à la maison)
   envoye: number; // total envoyé en boutique
   vendu: number; // total vendu en boutique
   maison: number; // reste à la maison
@@ -52,7 +52,7 @@ export async function stockParArticle(
   articleIds?: number[],
 ): Promise<Map<number, StockArticle>> {
   const filtre = articleIds ? { articleId: { in: articleIds } } : undefined;
-  const [mouvements, entrees, ventesMarche] = await Promise.all([
+  const [mouvements, entrees, ventesMarche, ...lots] = await Promise.all([
     prisma.mouvementMaison.groupBy({
       by: ["articleId", "type"],
       where: filtre,
@@ -68,6 +68,20 @@ export async function stockParArticle(
       where: filtre,
       _sum: { quantite: true },
     }),
+    // Stickers vendus en lot sur les marchés, colonne par colonne
+    ...(["sticker1Id", "sticker2Id", "sticker3Id"] as const).map((col) =>
+      prisma.lotMarche
+        .groupBy({
+          by: [col],
+          where: articleIds
+            ? { [col]: { in: articleIds } }
+            : { [col]: { not: null } },
+          _count: { _all: true },
+        })
+        .then((r) =>
+          r.map((g) => ({ articleId: g[col], n: g._count._all })),
+        ),
+    ),
   ]);
 
   const map = new Map<number, StockArticle>();
@@ -94,6 +108,9 @@ export async function stockParArticle(
   }
   for (const v of ventesMarche) {
     ligne(v.articleId).marche = v._sum.quantite ?? 0;
+  }
+  for (const g of lots.flat()) {
+    if (g.articleId !== null) ligne(g.articleId).marche += g.n;
   }
   for (const l of map.values()) {
     l.maison = l.fabrique - l.sorties - l.marche + l.inventaire - l.envoye;

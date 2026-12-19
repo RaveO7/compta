@@ -1,5 +1,6 @@
 // Marchés : un événement daté (un ou plusieurs jours) avec un prix
 // d'inscription. Fonctions partagées par l'API et les pages.
+import { normaliser } from "@/lib/format";
 import { aujourdhui, formatJour, jour, type Periode } from "@/lib/periode";
 
 export type StatutMarche = "aVenir" | "enCours" | "termine";
@@ -26,11 +27,23 @@ export function libelleDates(p: Periode): string {
   return `Du ${formatJour(debut)} au ${formatJour(fin)}`;
 }
 
+// Nombre de stickers d'un lot (ex. 7 € les 3)
+export const TAILLE_LOT = 3;
+
+// Article proposé dans les menus des lots : catégorie « Stickers »
+export function estSticker(categorie: string | null): boolean {
+  return !!categorie && normaliser(categorie).includes("sticker");
+}
+
 export type LigneVente = {
   quantite: number;
   prixUnitaire: number;
   coutUnitaire: number; // coût de fabrication actuel de l'article
 };
+
+// Lot : son prix et le coût de fabrication de chaque sticker choisi
+// (null : sticker pas encore choisi)
+export type LotVente = { prix: number; couts: (number | null)[] };
 
 export type BilanMarche = {
   pieces: number;
@@ -40,9 +53,11 @@ export type BilanMarche = {
   benefice: number;
 };
 
-// Bénéfice = ventes − coût de fabrication des pièces vendues − inscription
+// Bénéfice = ventes (articles + lots) − coût de fabrication des pièces
+// vendues − inscription
 export function bilanMarche(
   ventes: LigneVente[],
+  lots: LotVente[],
   prixInscription: number,
 ): BilanMarche {
   let pieces = 0;
@@ -52,6 +67,14 @@ export function bilanMarche(
     pieces += v.quantite;
     ca += v.quantite * v.prixUnitaire;
     materiel += v.quantite * v.coutUnitaire;
+  }
+  for (const l of lots) {
+    ca += l.prix;
+    for (const c of l.couts) {
+      if (c === null) continue;
+      pieces += 1;
+      materiel += c;
+    }
   }
   return {
     pieces,

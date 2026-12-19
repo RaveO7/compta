@@ -4,6 +4,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import PageHeader from "@/components/PageHeader";
 import EmptyState from "@/components/EmptyState";
 import OptionsBoutiques from "@/components/OptionsBoutiques";
+import StatutSauvegarde, {
+  type EtatSauvegarde,
+} from "@/components/StatutSauvegarde";
 import {
   correspond,
   formatMontant,
@@ -62,52 +65,7 @@ function moisSuivant(mois: string) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 }
 
-type EtatSauvegarde = "enregistre" | "attente" | "enCours" | "erreur";
 type Selection = { boutiqueId: number; mois: string };
-
-function StatutSauvegarde({
-  etat,
-  nbEnAttente,
-  derniereSauvegarde,
-}: {
-  etat: EtatSauvegarde;
-  nbEnAttente: number;
-  derniereSauvegarde: Date | null;
-}) {
-  const pluriel = nbEnAttente > 1 ? "s" : "";
-  const heure = derniereSauvegarde?.toLocaleTimeString("fr-FR", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-
-  if (etat === "enCours") {
-    return (
-      <span className="badge badge-muted inline-flex items-center gap-1.5">
-        <span className="inline-block h-3 w-3 rounded-full border-2 border-current border-t-transparent animate-spin" />
-        Enregistrement…
-      </span>
-    );
-  }
-  if (etat === "erreur") {
-    return (
-      <span className="badge badge-danger">
-        ✕ {nbEnAttente} modif. non enregistrée{pluriel}
-      </span>
-    );
-  }
-  if (etat === "attente") {
-    return (
-      <span className="badge badge-warning">
-        ● {nbEnAttente} modif. en attente
-      </span>
-    );
-  }
-  return (
-    <span className="badge badge-success">
-      ✓ Tout est enregistré{heure ? ` (${heure})` : ""}
-    </span>
-  );
-}
 
 // Délai après la dernière frappe avant l'enregistrement automatique
 const DELAI_AUTO = 800;
