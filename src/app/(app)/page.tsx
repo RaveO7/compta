@@ -235,8 +235,8 @@ export default async function DashboardPage({
     parBoutiqueMap.set(f.boutique.nom, pb);
   }
 
-  // Marchés : ventes (filtrées par catégorie) et inscriptions. Comme le
-  // loyer, l'inscription n'est pas rattachable à une catégorie.
+  // Marchés : ventes (filtrées par catégorie), inscriptions et frais de
+  // carte. Comme le loyer, ces frais ne sont pas rattachables à une catégorie.
   const ventesMarches = marches.ventes.filter((v) =>
     categorie === null
       ? true
@@ -252,9 +252,10 @@ export default async function DashboardPage({
   };
   if (!categorie)
     for (const m of marches.marches) {
-      fraisTotal += m.prixInscription;
-      if (m.mois === moisCourant) fraisMois += m.prixInscription;
-      ligneMarche(m.nom).frais += m.prixInscription;
+      const frais = m.prixInscription + m.fraisCarte;
+      fraisTotal += frais;
+      if (m.mois === moisCourant) fraisMois += frais;
+      ligneMarche(m.nom).frais += frais;
     }
   for (const v of ventesMarches) {
     const materiel = v.quantite * v.coutUnitaire;

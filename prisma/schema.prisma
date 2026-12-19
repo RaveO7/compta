@@ -153,7 +153,9 @@ model Marche {
   prixInscription Float     @default(0)
   // Prix proposé par défaut pour un lot de 3 stickers
   prixLot         Float     @default(7)
-  notes           String?
+  // Frais de carte bancaire (% prélevé sur les ventes payées par carte)
+  fraisCarte      Float     @default(1.7)
+  notes          String?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 

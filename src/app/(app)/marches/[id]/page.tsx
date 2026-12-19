@@ -18,6 +18,7 @@ import {
   estPack,
   estSticker,
   libelleDates,
+  totalPanier as totalVente,
 } from "@/lib/marche";
 
 type Ligne = {
@@ -506,14 +507,6 @@ export default function MarchePage() {
     );
   if (!marche) return <p className="text-[var(--muted)]">Chargement…</p>;
 
-  const bilan = bilanMarche(
-    lignes,
-    lots.map((l) => ({
-      prix: l.prix,
-      couts: l.stickers.map((s) => (s === null ? null : (parId.get(s)?.coutUnitaire ?? 0))),
-    })),
-    marche.prixInscription,
-  );
   const stickersEnLot = [...enLot.values()].reduce((s, n) => s + n, 0);
 
   const visibles = lignes.filter(
@@ -566,9 +559,10 @@ export default function MarchePage() {
     return {
       vente: v,
       lots: lotsVente,
-      total:
-        v.lignes.reduce((t, l) => t + l.quantite * l.prixUnitaire, 0) +
-        lotsVente.reduce((t, l) => t + l.prix, 0),
+      total: totalVente(
+        v.lignes,
+        lotsVente.map((l) => l.prix),
+      ),
       pieces: v.lignes.reduce((t, l) => t + l.quantite, 0) + stickersVente.length,
       // Articles différents du panier, stickers des lots compris
       articles: [...new Set([...v.lignes.map((l) => l.articleId), ...stickersVente])],
@@ -581,6 +575,15 @@ export default function MarchePage() {
     detailVentes.filter((d) => d.vente.paiement === p).reduce((t, d) => t + d.total, 0);
   const totalEspeces = encaisse("especes");
   const totalCarte = encaisse("carte");
+  const bilan = bilanMarche(
+    lignes,
+    lots.map((l) => ({
+      prix: l.prix,
+      couts: l.stickers.map((s) => (s === null ? null : (parId.get(s)?.coutUnitaire ?? 0))),
+    })),
+    marche.prixInscription,
+    { ca: totalCarte, taux: marche.fraisCarte },
+  );
   const paires = new Map<string, { a: number; b: number; n: number }>();
   for (const d of detailVentes) {
     const ids = [...d.articles].sort((x, y) => x - y);
@@ -658,7 +661,7 @@ export default function MarchePage() {
         </button>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 mb-6">
+      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-4 mb-6">
         <Tuile
           titre="Vendu"
           valeur={formatNombre(bilan.pieces)}
@@ -683,10 +686,15 @@ export default function MarchePage() {
           detail="Fabrication des vendus"
         />
         <Tuile
+          titre="Frais carte"
+          valeur={bilan.fraisCarte > 0 ? `− ${formatMontant(bilan.fraisCarte)}` : formatMontant(0)}
+          detail={`${marche.fraisCarte.toLocaleString("fr-FR")} % de ${formatMontant(bilan.caCarte)} par carte`}
+        />
+        <Tuile
           titre="Bénéfice"
           valeur={formatMontant(bilan.benefice)}
           classe={bilan.benefice < 0 ? "text-[var(--danger)]" : "text-[var(--success)]"}
-          detail="CA − inscription − matériel"
+          detail="CA − inscription − matériel − carte"
         />
       </div>
 

@@ -55,15 +55,37 @@ export type BilanMarche = {
   ca: number;
   materiel: number;
   inscription: number;
+  caCarte: number;
+  fraisCarte: number;
   benefice: number;
 };
 
+// Frais de carte par défaut d'un marché (% des ventes payées par carte)
+export const FRAIS_CARTE_DEFAUT = 1.7;
+
+// Montant des frais de carte : taux (%) appliqué aux ventes payées par carte
+export function montantFraisCarte(caCarte: number, taux: number): number {
+  return (caCarte * taux) / 100;
+}
+
+// Total encaissé d'une vente en caisse : articles à l'unité + lots
+export function totalPanier(
+  lignes: { quantite: number; prixUnitaire: number }[],
+  prixLots: number[],
+): number {
+  return (
+    lignes.reduce((t, l) => t + l.quantite * l.prixUnitaire, 0) +
+    prixLots.reduce((t, p) => t + p, 0)
+  );
+}
+
 // Bénéfice = ventes (articles + lots) − coût de fabrication des pièces
-// vendues − inscription
+// vendues − inscription − frais de carte (taux × ventes payées par carte)
 export function bilanMarche(
   ventes: LigneVente[],
   lots: LotVente[],
   prixInscription: number,
+  carte: { ca: number; taux: number } = { ca: 0, taux: 0 },
 ): BilanMarche {
   let pieces = 0;
   let ca = 0;
@@ -81,11 +103,14 @@ export function bilanMarche(
       materiel += c;
     }
   }
+  const fraisCarte = montantFraisCarte(carte.ca, carte.taux);
   return {
     pieces,
     ca,
     materiel,
     inscription: prixInscription,
-    benefice: ca - materiel - prixInscription,
+    caCarte: carte.ca,
+    fraisCarte,
+    benefice: ca - materiel - prixInscription - fraisCarte,
   };
 }

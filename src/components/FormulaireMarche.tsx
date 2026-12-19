@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Modal from "@/components/Modal";
 import { aujourdhui, jour } from "@/lib/periode";
-import { statutMarche } from "@/lib/marche";
+import { FRAIS_CARTE_DEFAUT, statutMarche } from "@/lib/marche";
 
 export type Marche = {
   id: number;
@@ -14,6 +14,7 @@ export type Marche = {
   dateFin: string | null;
   prixInscription: number;
   prixLot: number;
+  fraisCarte: number;
 };
 
 function formVide() {
@@ -25,6 +26,7 @@ function formVide() {
     dateFin: "",
     prixInscription: "",
     prixLot: "7",
+    fraisCarte: String(FRAIS_CARTE_DEFAUT),
   };
 }
 
@@ -37,6 +39,7 @@ function versForm(m: Marche) {
     dateFin: m.dateFin ? jour(m.dateFin) : "",
     prixInscription: m.prixInscription ? String(m.prixInscription) : "",
     prixLot: String(m.prixLot),
+    fraisCarte: String(m.fraisCarte),
   };
 }
 
@@ -187,6 +190,26 @@ export default function FormulaireMarche({
           />
           <p className="text-xs text-[var(--muted)] mt-1">
             Proposé par défaut pour chaque lot vendu ; modifiable lot par lot.
+          </p>
+        </div>
+        <div>
+          <label className="label" htmlFor="marche-carte">
+            Frais de carte bancaire (%)
+          </label>
+          <input
+            id="marche-carte"
+            className="input"
+            type="number"
+            min="0"
+            max="100"
+            step="0.01"
+            inputMode="decimal"
+            value={form.fraisCarte}
+            onChange={(e) => setForm({ ...form, fraisCarte: e.target.value })}
+            placeholder={String(FRAIS_CARTE_DEFAUT)}
+          />
+          <p className="text-xs text-[var(--muted)] mt-1">
+            Prélevés sur les ventes payées par carte, déduits du bénéfice.
           </p>
         </div>
         <div>

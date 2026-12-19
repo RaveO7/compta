@@ -1,6 +1,12 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { bilanDe, inclureLots, lireMarche } from "@/lib/marche-serveur";
+import { FRAIS_CARTE_DEFAUT } from "@/lib/marche";
+import {
+  bilanDe,
+  inclureLots,
+  inclurePaniersCarte,
+  lireMarche,
+} from "@/lib/marche-serveur";
 import { lireCorps } from "@/lib/stock-maison";
 
 // Marchés, du plus récent au plus ancien, avec leur bilan
@@ -16,12 +22,13 @@ export async function GET() {
         },
       },
       lots: inclureLots,
+      paniers: inclurePaniersCarte,
     },
   });
   return NextResponse.json(
-    marches.map(({ ventes, lots, ...m }) => ({
+    marches.map(({ ventes, lots, paniers, ...m }) => ({
       ...m,
-      bilan: bilanDe(m, ventes, lots),
+      bilan: bilanDe(m, ventes, lots, paniers),
     })),
   );
 }
@@ -40,6 +47,7 @@ export async function POST(request: Request) {
       dateFin: data.dateFin ?? null,
       prixInscription: data.prixInscription ?? 0,
       prixLot: data.prixLot ?? 7,
+      fraisCarte: data.fraisCarte ?? FRAIS_CARTE_DEFAUT,
       lieu: data.lieu ?? null,
       notes: data.notes ?? null,
     },
