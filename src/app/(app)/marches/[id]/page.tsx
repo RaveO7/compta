@@ -71,6 +71,7 @@ export default function MarchePage() {
   const { id } = useParams<{ id: string }>();
   const [marche, setMarche] = useState<MarcheDetail | null>(null);
   const [introuvable, setIntrouvable] = useState(false);
+  const [erreurChargement, setErreurChargement] = useState(false);
   const [articles, setArticles] = useState<Article[]>([]);
   const [recherche, setRecherche] = useState("");
   const [categorie, setCategorie] = useState<string | null>(null);
@@ -80,8 +81,12 @@ export default function MarchePage() {
   const [message, setMessage] = useState<string | null>(null);
   const [edition, setEdition] = useState(false);
 
-  function recuperer(): Promise<MarcheDetail | null> {
-    return fetch(`/api/marches/${id}`).then((r) => (r.ok ? r.json() : null));
+  // null : marché introuvable ; lève une erreur si le serveur ne répond pas
+  async function recuperer(): Promise<MarcheDetail | null> {
+    const r = await fetch(`/api/marches/${id}`);
+    if (r.status === 404) return null;
+    if (!r.ok) throw new Error(`Erreur ${r.status}`);
+    return r.json();
   }
 
   function afficher(m: MarcheDetail | null) {
@@ -89,11 +94,38 @@ export default function MarchePage() {
     else setIntrouvable(true);
   }
 
+  // Marché et articles ; lève une erreur si l'un des deux ne charge pas
+  function recupererTout() {
+    return Promise.all([
+      recuperer(),
+      fetch("/api/articles").then((r) => {
+        if (!r.ok) throw new Error(`Erreur ${r.status}`);
+        return r.json() as Promise<Article[]>;
+      }),
+    ]);
+  }
+
+  function afficherTout([m, a]: [MarcheDetail | null, Article[]]) {
+    setArticles(a);
+    afficher(m);
+    setErreurChargement(false);
+  }
+
+  function chargerTout() {
+    recupererTout().then(afficherTout, () => setErreurChargement(true));
+  }
+
+  // Après une saisie : en cas d'échec, l'ancien bilan reste affiché
+  async function rafraichir() {
+    try {
+      afficher(await recuperer());
+    } catch {
+      setErreur("Vente enregistrée, mais le bilan n'a pas pu être actualisé : rechargez la page.");
+    }
+  }
+
   useEffect(() => {
-    recuperer().then(afficher);
-    fetch("/api/articles")
-      .then((r) => r.json())
-      .then(setArticles);
+    recupererTout().then(afficherTout, () => setErreurChargement(true));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
@@ -184,8 +216,12 @@ export default function MarchePage() {
           prixUnitaire: lirePrix(l.prix),
         })),
       }),
-    });
+    }).catch(() => null);
     setEnvoi(false);
+    if (!res) {
+      setErreur("Pas de connexion : la vente n'est pas enregistrée. Réessayez.");
+      return;
+    }
     if (!res.ok) {
       const data = await res.json().catch(() => null);
       setErreur(data?.error ?? "Erreur lors de l'enregistrement de la vente.");
@@ -193,7 +229,7 @@ export default function MarchePage() {
     }
     setMessage(`Vente de ${formatMontant(totalPanier)} enregistrée.`);
     setPanier([]);
-    afficher(await recuperer());
+    await rafraichir();
   }
 
   async function annuler(v: Vente) {
@@ -203,8 +239,14 @@ export default function MarchePage() {
       )
     )
       return;
-    await fetch(`/api/marches/${id}/ventes/${v.id}`, { method: "DELETE" });
-    afficher(await recuperer());
+    const res = await fetch(`/api/marches/${id}/ventes/${v.id}`, {
+      method: "DELETE",
+    }).catch(() => null);
+    if (!res?.ok) {
+      alert("La vente n'a pas pu être annulée. Réessayez.");
+      return;
+    }
+    await rafraichir();
   }
 
   if (introuvable)
@@ -214,6 +256,23 @@ export default function MarchePage() {
         <Link href="/marches" className="btn btn-secondary">
           ← Retour aux marchés
         </Link>
+      </div>
+    );
+  if (erreurChargement)
+    return (
+      <div>
+        <p className="mb-4 text-[var(--danger)]" role="alert">
+          Le marché n&apos;a pas pu être chargé (connexion ou serveur).
+        </p>
+        <button
+          className="btn btn-primary"
+          onClick={() => {
+            setErreurChargement(false);
+            chargerTout();
+          }}
+        >
+          Réessayer
+        </button>
       </div>
     );
   if (!marche) return <p className="text-[var(--muted)]">Chargement…</p>;
@@ -518,7 +577,7 @@ export default function MarchePage() {
         onClose={() => setEdition(false)}
         onEnregistre={async () => {
           setEdition(false);
-          afficher(await recuperer());
+          await rafraichir();
         }}
       />
     </div>
