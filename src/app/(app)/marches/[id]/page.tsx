@@ -501,11 +501,39 @@ export default function MarchePage() {
         (categorie === SANS_CATEGORIE ? !l.categorie : l.categorie === categorie)) &&
       correspond(recherche, [l.nom, l.reference, l.categorie]),
   );
+  // Le lot de stickers se range dans le groupe des stickers : visible avec
+  // leur catégorie, placé juste avant le premier sticker
+  const categorieLot = lignes.find((l) => estSticker(l.categorie))?.categorie ?? null;
+  const lotVisible =
+    (categorie === null || categorie === categorieLot) &&
+    correspond(recherche, [`Lot de ${TAILLE_LOT} stickers`, categorieLot]);
+  const placeLot = Math.max(
+    0,
+    visibles.findIndex((l) => estSticker(l.categorie)),
+  );
   const lignesTableau = lignes.filter(
     (l) =>
       (!seulementVendus || l.quantite > 0 || enAttente.has(`a${l.articleId}`)) &&
       correspond(rechercheTableau, [l.nom, l.reference, l.categorie]),
   );
+
+  const tuileLot = (
+    <button
+      key="lot"
+      type="button"
+      onClick={ajouterLot}
+      className="card p-3 text-left flex flex-col gap-1 min-h-20 border-dashed !border-[var(--primary)] text-[var(--primary)] hover:bg-[var(--primary-soft)] active:scale-[0.98]"
+    >
+      <span className="font-semibold text-sm leading-tight">
+        + Lot de {TAILLE_LOT} stickers
+      </span>
+      <span className="text-sm tabular-nums mt-auto">
+        {formatMontant(marche.prixLot)}
+        {lots.length > 0 && ` · ${lots.length} vendu${lots.length > 1 ? "s" : ""}`}
+      </span>
+    </button>
+  );
+
 
   const etat: EtatSauvegarde = enCours
     ? "enCours"
@@ -623,23 +651,10 @@ export default function MarchePage() {
             </p>
           ) : (
             <div className="grid gap-2 grid-cols-2 sm:grid-cols-3 xl:grid-cols-4">
-              <button
-                type="button"
-                onClick={ajouterLot}
-                className="card p-3 text-left flex flex-col gap-1 min-h-20 border-dashed !border-[var(--primary)] text-[var(--primary)] hover:bg-[var(--primary-soft)] active:scale-[0.98]"
-              >
-                <span className="font-semibold text-sm leading-tight">
-                  + Lot de {TAILLE_LOT} stickers
-                </span>
-                <span className="text-sm tabular-nums mt-auto">
-                  {formatMontant(marche.prixLot)}
-                  {lots.length > 0 && ` · ${lots.length} vendu${lots.length > 1 ? "s" : ""}`}
-                </span>
-              </button>
-              {visibles.map((a) => {
+              {visibles.map((a, i) => {
                 const dansPanier = panier.find((l) => l.articleId === a.articleId);
                 const vendu = a.quantite + (enLot.get(a.articleId) ?? 0);
-                return (
+                const tuile = (
                   <button
                     key={a.articleId}
                     type="button"
@@ -660,10 +675,12 @@ export default function MarchePage() {
                     )}
                   </button>
                 );
+                return lotVisible && i === placeLot ? [tuileLot, tuile] : tuile;
               })}
+              {lotVisible && visibles.length === 0 && tuileLot}
             </div>
           )}
-          {lignes.length > 0 && visibles.length === 0 && (
+          {lignes.length > 0 && visibles.length === 0 && !lotVisible && (
             <p className="text-sm text-[var(--muted)] mt-3">Aucun article ne correspond.</p>
           )}
         </section>
