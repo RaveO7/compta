@@ -622,16 +622,17 @@ export default function SuiviPage() {
             <thead>
               <tr>
                 <th>Article</th>
-                <th className="text-right">Prix unit.</th>
-                <th className="text-center">Envoyé</th>
-                <th className="text-center">Vendu</th>
+                {/* « ! » : table.data thead th impose text-align: left */}
+                <th className="!text-right">Prix unit.</th>
+                <th className="!text-center">Envoyé</th>
+                <th className="!text-center">Vendu</th>
                 <th
-                  className="text-center"
+                  className="!text-center"
                   title="Stock restant en boutique : total envoyé − total vendu, depuis le début jusqu'à ce mois inclus"
                 >
                   Invendus (cumul)
                 </th>
-                <th className="text-right">CA</th>
+                <th className="!text-right">CA</th>
               </tr>
             </thead>
             <tbody>
@@ -674,13 +675,15 @@ export default function SuiviPage() {
                         </p>
                       )}
                     </td>
-                    <td>
+                    <td className="text-right">
                       <input
                         type="number"
                         onWheel={(e) => e.currentTarget.blur()}
                         step="0.01"
                         min="0"
-                        className="input !py-1.5 w-24 text-right ml-auto"
+                        // Largeur en style : .input (hors layer) impose 100 %
+                        style={{ width: "6rem" }}
+                        className="input !py-1.5 text-right"
                         value={l.prixUnitaire}
                         onChange={(e) =>
                           maj(
@@ -691,12 +694,13 @@ export default function SuiviPage() {
                         }
                       />
                     </td>
-                    <td>
+                    <td className="text-center">
                       <input
                         type="number"
                         onWheel={(e) => e.currentTarget.blur()}
                         min="0"
-                        className="input !py-1.5 w-20 text-center mx-auto"
+                        style={{ width: "5rem" }}
+                        className="input !py-1.5 text-center"
                         value={l.envoye || ""}
                         placeholder="0"
                         onChange={(e) =>
@@ -708,12 +712,13 @@ export default function SuiviPage() {
                         }
                       />
                     </td>
-                    <td>
+                    <td className="text-center">
                       <input
                         type="number"
                         onWheel={(e) => e.currentTarget.blur()}
                         min="0"
-                        className="input !py-1.5 w-20 text-center mx-auto"
+                        style={{ width: "5rem" }}
+                        className="input !py-1.5 text-center"
                         value={l.vendu || ""}
                         placeholder="0"
                         onChange={(e) =>
@@ -747,12 +752,13 @@ export default function SuiviPage() {
               <tr className="font-semibold">
                 <td className="px-4 py-3">Total</td>
                 <td></td>
-                <td className="text-center tabular-nums">{totalEnvoye}</td>
-                <td className="text-center tabular-nums">{totalVendu}</td>
-                <td className="text-center tabular-nums">
+                {/* Même marge que les cellules du tableau, pour rester aligné */}
+                <td className="px-4 py-3 text-center tabular-nums">{totalEnvoye}</td>
+                <td className="px-4 py-3 text-center tabular-nums">{totalVendu}</td>
+                <td className="px-4 py-3 text-center tabular-nums">
                   {totalInvendus}
                 </td>
-                <td className="text-right tabular-nums text-[var(--primary)]">
+                <td className="px-4 py-3 text-right tabular-nums text-[var(--primary)]">
                   {formatMontant(totalCA)}
                 </td>
               </tr>
