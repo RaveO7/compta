@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import PageHeader from "@/components/PageHeader";
 import EmptyState from "@/components/EmptyState";
+import ConfirmationSuppression from "@/components/ConfirmationSuppression";
 import FormulaireMarche, {
   BadgeStatut,
   type Marche,
@@ -18,6 +19,7 @@ export default function MarchesPage() {
   const [chargement, setChargement] = useState(true);
   const [open, setOpen] = useState(false);
   const [edition, setEdition] = useState<Marche | null>(null);
+  const [aSupprimer, setASupprimer] = useState<MarcheBilan | null>(null);
 
   function recuperer(): Promise<MarcheBilan[]> {
     return fetch("/api/marches").then((r) => r.json());
@@ -35,15 +37,11 @@ export default function MarchesPage() {
     setOpen(true);
   }
 
-  async function supprimer(m: Marche) {
-    if (
-      !confirm(
-        `Supprimer le marché « ${m.nom} » ? Toutes ses ventes seront définitivement supprimées.`,
-      )
-    )
-      return;
-    await fetch(`/api/marches/${m.id}`, { method: "DELETE" });
+  async function supprimer(m: Marche): Promise<boolean> {
+    const res = await fetch(`/api/marches/${m.id}`, { method: "DELETE" });
+    if (!res.ok) return false;
     setMarches(await recuperer());
+    return true;
   }
 
   const total = marches.reduce(
@@ -150,7 +148,7 @@ export default function MarchesPage() {
                   </button>
                   <button
                     className="btn btn-danger btn-sm"
-                    onClick={() => supprimer(m)}
+                    onClick={() => setASupprimer(m)}
                   >
                     Supprimer
                   </button>
@@ -160,6 +158,25 @@ export default function MarchesPage() {
           </div>
         </>
       )}
+
+      <ConfirmationSuppression
+        open={aSupprimer !== null}
+        titre="Supprimer le marché"
+        onClose={() => setASupprimer(null)}
+        onConfirmer={() => supprimer(aSupprimer!)}
+      >
+        <p>
+          Supprimer le marché <strong>« {aSupprimer?.nom} »</strong> ?
+        </p>
+        {aSupprimer && aSupprimer.bilan.pieces > 0 && (
+          <p className="text-[var(--muted)]">
+            Ses {formatNombre(aSupprimer.bilan.pieces)} pièces vendues (
+            {formatMontant(aSupprimer.bilan.ca)}) seront définitivement
+            supprimées et reviendront dans le stock maison.
+          </p>
+        )}
+        <p className="text-[var(--muted)]">Cette action est irréversible.</p>
+      </ConfirmationSuppression>
 
       <FormulaireMarche
         open={open}

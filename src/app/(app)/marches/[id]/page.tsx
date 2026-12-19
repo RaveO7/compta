@@ -7,6 +7,7 @@ import FormulaireMarche, {
   BadgeStatut,
   type Marche,
 } from "@/components/FormulaireMarche";
+import ConfirmationSuppression from "@/components/ConfirmationSuppression";
 import StatutSauvegarde, {
   type EtatSauvegarde,
 } from "@/components/StatutSauvegarde";
@@ -108,6 +109,8 @@ export default function MarchePage() {
   const [introuvable, setIntrouvable] = useState(false);
   const [erreurChargement, setErreurChargement] = useState(false);
   const [edition, setEdition] = useState(false);
+  // Lot dont la suppression attend confirmation, avec son numéro affiché
+  const [lotASupprimer, setLotASupprimer] = useState<{ lot: Lot; numero: number } | null>(null);
 
   // Caisse
   const [recherche, setRecherche] = useState("");
@@ -441,19 +444,16 @@ export default function MarchePage() {
     setLots(lotsRef.current);
   }
 
-  async function supprimerLot(lot: Lot, numero: number) {
-    if (!confirm(`Supprimer le lot n° ${numero} (${formatMontant(lot.prix)}) ?`)) return;
+  async function supprimerLot(lot: Lot): Promise<boolean> {
     const res = await fetch(`/api/marches/${id}/lots/${lot.id}`, {
       method: "DELETE",
     }).catch(() => null);
-    if (!res?.ok) {
-      alert("Le lot n'a pas pu être supprimé. Réessayez.");
-      return;
-    }
+    if (!res?.ok) return false;
     modifsRef.current.delete(`l${lot.id}`);
     setEnAttente(new Set(modifsRef.current.keys()));
     lotsRef.current = lotsRef.current.filter((l) => l.id !== lot.id);
     setLots(lotsRef.current);
+    return true;
   }
 
   if (introuvable)
@@ -1033,7 +1033,7 @@ export default function MarchePage() {
                       className="btn btn-ghost btn-sm"
                       aria-label={`Supprimer le lot n° ${n + 1}`}
                       title="Supprimer ce lot"
-                      onClick={() => supprimerLot(lot, n + 1)}
+                      onClick={() => setLotASupprimer({ lot, numero: n + 1 })}
                     >
                       ✕
                     </button>
@@ -1062,6 +1062,27 @@ export default function MarchePage() {
           stock maison et leur coût de fabrication est retiré du bénéfice.
         </p>
       </section>
+
+      <ConfirmationSuppression
+        open={lotASupprimer !== null}
+        titre="Supprimer le lot de stickers"
+        onClose={() => setLotASupprimer(null)}
+        onConfirmer={() => supprimerLot(lotASupprimer!.lot)}
+      >
+        <p>
+          Supprimer le lot <strong>n° {lotASupprimer?.numero}</strong> (
+          {formatMontant(lotASupprimer?.lot.prix ?? 0)}) ?
+        </p>
+        {lotASupprimer && lotASupprimer.lot.stickers.some((s) => s !== null) && (
+          <p className="text-[var(--muted)]">
+            Stickers :{" "}
+            {lotASupprimer.lot.stickers
+              .map((s) => (s === null ? "non choisi" : (parId.get(s)?.nom ?? "?")))
+              .join(", ")}
+            . Ils reviendront dans le stock maison.
+          </p>
+        )}
+      </ConfirmationSuppression>
 
       <FormulaireMarche
         open={edition}
