@@ -12,6 +12,7 @@ import {
 import { montantCommission, montantLoyer } from "@/lib/frais";
 import { aujourdhui, lireDate } from "@/lib/periode";
 import { ventesMarchesParArticle } from "@/lib/marche-serveur";
+import ChoixDates from "@/components/ChoixDates";
 import {
   CHOIX_PERIODE,
   jourDansPeriode,
@@ -405,72 +406,63 @@ export default async function DashboardPage({
         </Link>
       </div>
 
-      {/* Filtre par catégorie d'article */}
-      {categories.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 mb-6">
-          <span className="text-sm font-medium text-[var(--muted)] mr-1">
-            Catégorie :
+      {/* Filtres : période puis catégorie */}
+      <div className="card p-4 mb-6 flex flex-col gap-3">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <span className="w-20 text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">
+            Période
           </span>
-          {filtres.map((f) => (
-            <Link
-              key={f.libelle}
-              href={lien({ categorie: f.valeur })}
-              className={`btn btn-sm ${categorie === f.valeur ? "btn-primary" : "btn-secondary"}`}
-            >
-              {f.libelle}
-            </Link>
-          ))}
+          <div className="segment">
+            {CHOIX_PERIODE.map((c) => (
+              <Link
+                key={c.cle}
+                href={lien({ periode: c.cle === "max" ? {} : { periode: c.cle } })}
+                title={c.titre}
+                scroll={false}
+                className={`segment-item ${periode.cle === c.cle ? "segment-item-actif" : ""}`}
+              >
+                {c.libelle}
+              </Link>
+            ))}
+            <ChoixDates
+              key={`${periode.cle}|${periode.debut}|${periode.fin}`}
+              categorie={categorie}
+              du={periode.cle === "perso" ? (periode.debut ?? "") : ""}
+              au={periode.cle === "perso" ? (periode.fin ?? "") : ""}
+              actif={periode.cle === "perso"}
+            />
+          </div>
+          <span className="text-sm font-medium">{periode.libelle}</span>
         </div>
-      )}
-
-      {/* Période */}
-      <div className="flex flex-wrap items-center gap-2 mb-6">
-        <span className="text-sm font-medium text-[var(--muted)] mr-1">
-          Période :
-        </span>
-        {CHOIX_PERIODE.map((c) => (
-          <Link
-            key={c.cle}
-            href={lien({ periode: c.cle === "max" ? {} : { periode: c.cle } })}
-            title={c.titre}
-            className={`btn btn-sm ${periode.cle === c.cle ? "btn-primary" : "btn-secondary"}`}
-          >
-            {c.libelle}
-          </Link>
-        ))}
-        <form
-          action="/"
-          method="get"
-          className={`flex flex-wrap items-center gap-2 rounded-lg px-2 py-1 ${periode.cle === "perso" ? "ring-2 ring-[var(--primary)]" : ""}`}
-        >
-          {categorie && <input type="hidden" name="categorie" value={categorie} />}
-          <input type="hidden" name="periode" value="perso" />
-          <label className="flex items-center gap-1 text-sm text-[var(--muted)]">
-            Du
-            <input
-              type="date"
-              name="du"
-              defaultValue={periode.cle === "perso" ? (periode.debut ?? "") : ""}
-              className="input w-auto py-1 text-sm"
-            />
-          </label>
-          <label className="flex items-center gap-1 text-sm text-[var(--muted)]">
-            au
-            <input
-              type="date"
-              name="au"
-              defaultValue={periode.cle === "perso" ? (periode.fin ?? "") : ""}
-              className="input w-auto py-1 text-sm"
-            />
-          </label>
-          <button type="submit" className="btn btn-sm btn-secondary">
-            Appliquer
-          </button>
-        </form>
-        {!toutePeriode && (
-          <p className="w-full text-xs text-[var(--muted)]">
-            {periode.libelle} · les suivis de boutique étant mensuels, chaque
-            mois touché par la période est compté en entier.
+        {categories.length > 0 && (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <span className="w-20 text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">
+              Catégorie
+            </span>
+            <div className="flex flex-wrap gap-2">
+              {filtres.map((f) => (
+                <Link
+                  key={f.libelle}
+                  href={lien({ categorie: f.valeur })}
+                  scroll={false}
+                  className={`chip ${categorie === f.valeur ? "chip-actif" : ""}`}
+                >
+                  {f.libelle}
+                </Link>
+              ))}
+            </div>
+          </div>
+        )}
+        {periode.cle === "jour" ? (
+          <p className="text-xs text-[var(--muted)]">
+            Ventes des marchés du jour seulement : les suivis de boutique,
+            mensuels, n&apos;apparaissent pas ici.
+          </p>
+        ) : !toutePeriode && (
+          <p className="text-xs text-[var(--muted)]">
+            Les suivis de boutique étant mensuels, chaque mois touché par la
+            période est compté en entier ; les ventes des marchés sont comptées
+            au jour près.
           </p>
         )}
       </div>

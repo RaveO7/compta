@@ -1,5 +1,5 @@
 import { lireFrais } from "@/lib/frais";
-import { lireDate } from "@/lib/periode";
+import { jourParis, lireDate } from "@/lib/periode";
 import { prisma } from "@/lib/prisma";
 import {
   FRAIS_CARTE_DEFAUT,
@@ -184,8 +184,8 @@ export function bilanDe(
 export type VenteMarcheArticle = {
   marcheId: number;
   marche: string;
-  mois: string; // "YYYY-MM" du début du marché
-  jour: string; // "YYYY-MM-DD" du début du marché
+  mois: string; // "YYYY-MM" du jour de la vente
+  jour: string; // "YYYY-MM-DD" de la vente, dans les dates du marché
   prixInscription: number;
   articleId: number | null;
   nom: string;
@@ -213,35 +213,74 @@ export async function ventesMarchesParArticle(): Promise<{
     include: {
       ventes: { where: { quantite: { gt: 0 } }, include: { article } },
       lots: { include: { sticker1: article, sticker2: article, sticker3: article } },
-      paniers: inclurePaniersCarte,
+      paniers: {
+        select: {
+          paiement: true,
+          createdAt: true,
+          lignes: { select: { articleId: true, quantite: true, prixUnitaire: true } },
+          lots: { select: { prix: true } },
+        },
+      },
     },
   });
   const ventes: VenteMarcheArticle[] = [];
   for (const m of marches) {
-    const base = {
+    const premierJour = m.dateDebut.toISOString().slice(0, 10);
+    const dernierJour = (m.dateFin ?? m.dateDebut).toISOString().slice(0, 10);
+    // Jour d'une vente encaissée à cet instant, ramené dans les dates du marché
+    const jourVente = (instant: Date) => {
+      const j = jourParis(instant);
+      return j < premierJour ? premierJour : j > dernierJour ? dernierJour : j;
+    };
+    const base = (jour: string) => ({
       marcheId: m.id,
       marche: m.nom,
-      mois: m.dateDebut.toISOString().slice(0, 7),
-      jour: m.dateDebut.toISOString().slice(0, 10),
+      mois: jour.slice(0, 7),
+      jour,
       prixInscription: m.prixInscription,
-    };
-    for (const v of m.ventes)
-      ventes.push({
-        ...base,
-        articleId: v.articleId,
-        nom: v.article.nom,
-        categorie: v.article.categorie,
-        coutUnitaire: v.article.coutUnitaire,
-        quantite: v.quantite,
-        ca: v.quantite * v.prixUnitaire,
-      });
+    });
+    // Quantités passées en caisse, par article et par jour
+    const caisse = new Map<number, Map<string, number>>();
+    for (const p of m.paniers)
+      for (const l of p.lignes) {
+        const parJour = caisse.get(l.articleId) ?? new Map<string, number>();
+        const j = jourVente(p.createdAt);
+        parJour.set(j, (parJour.get(j) ?? 0) + l.quantite);
+        caisse.set(l.articleId, parJour);
+      }
+    for (const v of m.ventes) {
+      // La quantité totale est répartie sur les jours où la caisse l'a
+      // enregistrée ; le reste (saisi à la main, sans date) va au jour de sa
+      // dernière saisie.
+      let reste = v.quantite;
+      const parJour = [...(caisse.get(v.articleId) ?? new Map<string, number>())]
+        .sort(([a], [b]) => (a < b ? -1 : 1));
+      const repartition: [string, number][] = [];
+      for (const [j, q] of parJour) {
+        const pris = Math.min(q, reste);
+        if (pris > 0) repartition.push([j, pris]);
+        reste -= pris;
+      }
+      if (reste > 0) repartition.push([jourVente(v.updatedAt), reste]);
+      for (const [j, quantite] of repartition)
+        ventes.push({
+          ...base(j),
+          articleId: v.articleId,
+          nom: v.article.nom,
+          categorie: v.article.categorie,
+          coutUnitaire: v.article.coutUnitaire,
+          quantite,
+          ca: quantite * v.prixUnitaire,
+        });
+    }
     for (const lot of m.lots) {
+      const b = base(jourVente(lot.createdAt));
       const stickers = [lot.sticker1, lot.sticker2, lot.sticker3].filter(
         (s): s is NonNullable<typeof s> => s !== null,
       );
       if (stickers.length === 0) {
         ventes.push({
-          ...base,
+          ...b,
           articleId: null,
           nom: `Lot de ${TAILLE_LOT} stickers`,
           categorie: null,
@@ -253,7 +292,7 @@ export async function ventesMarchesParArticle(): Promise<{
       }
       for (const s of stickers)
         ventes.push({
-          ...base,
+          ...b,
           articleId: s.id,
           nom: s.nom,
           categorie: s.categorie,
@@ -271,7 +310,10 @@ export async function ventesMarchesParArticle(): Promise<{
       mois: m.dateDebut.toISOString().slice(0, 7),
       jour: m.dateDebut.toISOString().slice(0, 10),
       prixInscription: m.prixInscription,
-      fraisCarte: montantFraisCarte(caCarte(m.paniers), m.fraisCarte),
+      fraisCarte: montantFraisCarte(
+        caCarte(m.paniers.filter((p) => p.paiement === "carte")),
+        m.fraisCarte,
+      ),
     })),
   };
 }

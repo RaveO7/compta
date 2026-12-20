@@ -1,3 +1,5 @@
+import { aujourdhui } from "@/lib/periode";
+
 export const DEVISE = "EUR";
 
 export function formatMontant(valeur: number): string {
@@ -60,8 +62,7 @@ export function correspond(recherche: string, champs: (string | null)[]) {
 }
 
 export function moisActuel(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+  return aujourdhui().slice(0, 7);
 }
 
 // Liste des N derniers mois (du plus récent au plus ancien), format "YYYY-MM"
