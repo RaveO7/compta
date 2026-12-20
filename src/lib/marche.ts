@@ -40,6 +40,32 @@ export function estPack(nom: string): boolean {
   return /\bpack\b/.test(normaliser(nom));
 }
 
+// Caisse : les stickers à l'unité sont regroupés par lots de TAILLE_LOT
+// (7 stickers : 2 lots de 3 + 1 à l'unité), dans l'ordre de la vente
+export function regrouperStickers(
+  pieces: { articleId: number; quantite: number }[],
+  enLot: Set<number>,
+): { pieces: { articleId: number; quantite: number }[]; lots: number[][] } {
+  const unites = pieces.flatMap((l) =>
+    enLot.has(l.articleId) ? Array<number>(l.quantite).fill(l.articleId) : [],
+  );
+  const nbLots = Math.floor(unites.length / TAILLE_LOT);
+  if (nbLots === 0) return { pieces, lots: [] };
+  const lots: number[][] = [];
+  const pris = new Map<number, number>();
+  for (let i = 0; i < nbLots; i++) {
+    const lot = unites.slice(i * TAILLE_LOT, (i + 1) * TAILLE_LOT);
+    for (const s of lot) pris.set(s, (pris.get(s) ?? 0) + 1);
+    lots.push(lot);
+  }
+  return {
+    pieces: pieces
+      .map((l) => ({ ...l, quantite: l.quantite - (pris.get(l.articleId) ?? 0) }))
+      .filter((l) => l.quantite > 0),
+    lots,
+  };
+}
+
 export type LigneVente = {
   quantite: number;
   prixUnitaire: number;
