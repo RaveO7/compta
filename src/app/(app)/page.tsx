@@ -1,12 +1,7 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@/generated/prisma/client";
-import {
-  formatMontant,
-  formatMois,
-  derniersMois,
-  moisActuel,
-} from "@/lib/format";
+import { formatMontant, formatMois, moisActuel } from "@/lib/format";
 import {
   GraphiqueMensuel,
   GraphiqueBoutiques,
@@ -17,6 +12,14 @@ import {
 import { montantCommission, montantLoyer } from "@/lib/frais";
 import { aujourdhui, lireDate } from "@/lib/periode";
 import { ventesMarchesParArticle } from "@/lib/marche-serveur";
+import {
+  CHOIX_PERIODE,
+  jourDansPeriode,
+  lirePeriodeVue,
+  moisDansPeriodeVue,
+  moisEntre,
+  paramsPeriode,
+} from "@/lib/periode-vue";
 
 export const dynamic = "force-dynamic";
 
@@ -55,8 +58,20 @@ export default async function DashboardPage({
 }: {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
-  const param = (await searchParams).categorie;
+  const params = await searchParams;
+  const param = params.categorie;
   const categorie = typeof param === "string" && param ? param : null;
+  const periode = lirePeriodeVue(params, aujourdhui());
+  const toutePeriode = periode.cle === "max";
+  // Lien de la vue d'ensemble qui garde la catégorie et la période courantes
+  const lien = (changes: { categorie?: string | null; periode?: Record<string, string> }) => {
+    const cat = "categorie" in changes ? changes.categorie : categorie;
+    const q = new URLSearchParams({
+      ...(cat ? { categorie: cat } : {}),
+      ...(changes.periode ?? paramsPeriode(periode)),
+    }).toString();
+    return q ? `/?${q}` : "/";
+  };
   const filtreArticle: Prisma.ArticleWhereInput =
     categorie === null
       ? {}
@@ -66,7 +81,7 @@ export default async function DashboardPage({
   const jourCourant = lireDate(aujourdhui())!;
 
   const [
-    entrees,
+    toutesEntrees,
     nbBoutiques,
     nbArticles,
     categoriesDb,
@@ -107,6 +122,8 @@ export default async function DashboardPage({
       // Ventes sur les marchés (lots de stickers répartis par sticker)
       ventesMarchesParArticle(),
     ]);
+  // Suivis de boutique de la période (le stock restant, lui, porte sur tout)
+  const entrees = toutesEntrees.filter((e) => moisDansPeriodeVue(e.mois, periode));
   const categories = categoriesDb
     .map((c) => c.categorie)
     .filter((c): c is string => !!c);
@@ -151,12 +168,14 @@ export default async function DashboardPage({
 
   // CA de chaque boutique par mois (toutes catégories), base des conditions de frais
   const caBoutiqueMois = new Map<string, number>();
-  for (const e of entreesToutesCategories ?? entrees) {
+  for (const e of entreesToutesCategories ?? toutesEntrees) {
     const cle = `${e.boutiqueId}|${e.mois}`;
     caBoutiqueMois.set(cle, (caBoutiqueMois.get(cle) ?? 0) + e.vendu * e.prixUnitaire);
   }
 
-  for (const e of entrees) {
+  // Tous les suivis sont parcourus : les cartes du mois courant ne dépendent
+  // pas de la période choisie ; le reste n'agrège que ceux de la période.
+  for (const e of toutesEntrees) {
     const ca = e.vendu * e.prixUnitaire;
     const cleLoyer = `${e.boutiqueId}|${e.mois}`;
     // Commission du mois répartie sur chaque ligne au prorata de son CA
@@ -169,21 +188,22 @@ export default async function DashboardPage({
       moisAvecLoyer.add(cleLoyer);
       frais += montantLoyer(caMoisBoutique, e.boutique);
     }
-    fraisTotal += frais;
-    if (e.mois === moisCourant) fraisMois += frais;
     const materiel = e.vendu * e.article.coutUnitaire;
-    materielTotal += materiel;
-    if (e.mois === moisCourant) materielMois += materiel;
-    caTotal += ca;
-    venduTotal += e.vendu;
-    venduBoutiques += e.vendu;
-    envoyeTotal += e.envoye;
-
     if (e.mois === moisCourant) {
+      fraisMois += frais;
+      materielMois += materiel;
       caMois += ca;
       venduMois += e.vendu;
       envoyeMois += e.envoye;
     }
+    if (!moisDansPeriodeVue(e.mois, periode)) continue;
+
+    fraisTotal += frais;
+    materielTotal += materiel;
+    caTotal += ca;
+    venduTotal += e.vendu;
+    venduBoutiques += e.vendu;
+    envoyeTotal += e.envoye;
 
     const pm = parMoisMap.get(e.mois) ?? { ca: 0, vendu: 0, envoye: 0, venduBoutique: 0 };
     pm.ca += ca;
@@ -223,8 +243,9 @@ export default async function DashboardPage({
   }
 
   for (const f of fraisEnvois) {
-    fraisTotal += f.montant;
     if (f.mois === moisCourant) fraisMois += f.montant;
+    if (!moisDansPeriodeVue(f.mois, periode)) continue;
+    fraisTotal += f.montant;
     const pb = parBoutiqueMap.get(f.boutique.nom) ?? {
       ca: 0,
       vendu: 0,
@@ -237,12 +258,15 @@ export default async function DashboardPage({
 
   // Marchés : ventes (filtrées par catégorie), inscriptions et frais de
   // carte. Comme le loyer, ces frais ne sont pas rattachables à une catégorie.
-  const ventesMarches = marches.ventes.filter((v) =>
+  const ventesMarchesCategorie = marches.ventes.filter((v) =>
     categorie === null
       ? true
       : categorie === SANS_CATEGORIE
         ? v.articleId !== null && v.categorie === null
         : v.categorie === categorie,
+  );
+  const ventesMarches = ventesMarchesCategorie.filter((v) =>
+    jourDansPeriode(v.jour, periode),
   );
   const ligneMarche = (nom: string) => {
     const cle = `Marché · ${nom}`;
@@ -253,20 +277,22 @@ export default async function DashboardPage({
   if (!categorie)
     for (const m of marches.marches) {
       const frais = m.prixInscription + m.fraisCarte;
-      fraisTotal += frais;
       if (m.mois === moisCourant) fraisMois += frais;
+      if (!jourDansPeriode(m.jour, periode)) continue;
+      fraisTotal += frais;
       ligneMarche(m.nom).frais += frais;
     }
-  for (const v of ventesMarches) {
+  for (const v of ventesMarchesCategorie) {
     const materiel = v.quantite * v.coutUnitaire;
-    caTotal += v.ca;
-    venduTotal += v.quantite;
-    materielTotal += materiel;
     if (v.mois === moisCourant) {
       caMois += v.ca;
       venduMois += v.quantite;
       materielMois += materiel;
     }
+    if (!jourDansPeriode(v.jour, periode)) continue;
+    caTotal += v.ca;
+    venduTotal += v.quantite;
+    materielTotal += materiel;
     const pm = parMoisMap.get(v.mois) ?? { ca: 0, vendu: 0, envoye: 0, venduBoutique: 0 };
     pm.ca += v.ca;
     pm.vendu += v.quantite;
@@ -289,9 +315,15 @@ export default async function DashboardPage({
     parArticleMap.set(v.nom, pa);
   }
 
-  // Série des 12 derniers mois (chronologique)
-  const serieMois = derniersMois(12)
-    .reverse()
+  // Série mensuelle de la période (chronologique). Sans période : du premier
+  // mois avec des données (au moins les 12 derniers mois) au mois courant.
+  const moisDonnees = [...parMoisMap.keys()].sort();
+  const il12Mois = moisEntre("2000-01", moisCourant).slice(-12)[0];
+  const premierMois = periode.debut
+    ? periode.debut.slice(0, 7)
+    : [moisDonnees[0], il12Mois].filter(Boolean).sort()[0];
+  const dernierMois = periode.fin ? periode.fin.slice(0, 7) : moisCourant;
+  const serieMois = moisEntre(premierMois, dernierMois)
     .map((mois) => {
       const d = parMoisMap.get(mois) ?? { ca: 0, vendu: 0, envoye: 0, venduBoutique: 0 };
       return { mois, ...d };
@@ -312,8 +344,21 @@ export default async function DashboardPage({
     .sort((a, b) => b.ca - a.ca)
     .slice(0, 5);
 
+  // Stock restant à ce jour (toutes périodes) : envoyé − vendu en boutique
+  const stockParArticle = new Map<string, { envoye: number; vendu: number }>();
+  let envoyeDepuisDebut = 0;
+  let venduDepuisDebut = 0;
+  for (const e of toutesEntrees) {
+    envoyeDepuisDebut += e.envoye;
+    venduDepuisDebut += e.vendu;
+    const sa = stockParArticle.get(e.article.nom) ?? { envoye: 0, vendu: 0 };
+    sa.envoye += e.envoye;
+    sa.vendu += e.vendu;
+    stockParArticle.set(e.article.nom, sa);
+  }
+
   // Stock restant par article (reste = envoyé - vendu), top par reste
-  const stockArticles = [...parArticleMap.entries()]
+  const stockArticles = [...stockParArticle.entries()]
     .filter(([, v]) => v.envoye > 0 || v.vendu > 0)
     .map(([nom, v]) => ({
       nom,
@@ -324,11 +369,16 @@ export default async function DashboardPage({
     .sort((a, b) => b.reste - a.reste)
     .slice(0, 8);
 
-  const resteTotal = Math.max(0, envoyeTotal - venduBoutiques);
+  const resteTotal = Math.max(0, envoyeDepuisDebut - venduDepuisDebut);
   const tauxEcoulement =
-    envoyeTotal > 0 ? Math.round((venduBoutiques / envoyeTotal) * 100) : 0;
+    envoyeDepuisDebut > 0
+      ? Math.round((venduDepuisDebut / envoyeDepuisDebut) * 100)
+      : 0;
 
   const aucuneDonnee = entrees.length === 0 && ventesMarches.length === 0;
+  // Aucune donnée du tout, quelle que soit la période : écran de bienvenue
+  const aucuneDonneeJamais =
+    toutesEntrees.length === 0 && marches.ventes.length === 0;
   const aDesCharges = fraisTotal > 0 || materielTotal > 0;
 
   const filtres = [
@@ -364,11 +414,7 @@ export default async function DashboardPage({
           {filtres.map((f) => (
             <Link
               key={f.libelle}
-              href={
-                f.valeur
-                  ? `/?categorie=${encodeURIComponent(f.valeur)}`
-                  : "/"
-              }
+              href={lien({ categorie: f.valeur })}
               className={`btn btn-sm ${categorie === f.valeur ? "btn-primary" : "btn-secondary"}`}
             >
               {f.libelle}
@@ -377,10 +423,62 @@ export default async function DashboardPage({
         </div>
       )}
 
+      {/* Période */}
+      <div className="flex flex-wrap items-center gap-2 mb-6">
+        <span className="text-sm font-medium text-[var(--muted)] mr-1">
+          Période :
+        </span>
+        {CHOIX_PERIODE.map((c) => (
+          <Link
+            key={c.cle}
+            href={lien({ periode: c.cle === "max" ? {} : { periode: c.cle } })}
+            title={c.titre}
+            className={`btn btn-sm ${periode.cle === c.cle ? "btn-primary" : "btn-secondary"}`}
+          >
+            {c.libelle}
+          </Link>
+        ))}
+        <form
+          action="/"
+          method="get"
+          className={`flex flex-wrap items-center gap-2 rounded-lg px-2 py-1 ${periode.cle === "perso" ? "ring-2 ring-[var(--primary)]" : ""}`}
+        >
+          {categorie && <input type="hidden" name="categorie" value={categorie} />}
+          <input type="hidden" name="periode" value="perso" />
+          <label className="flex items-center gap-1 text-sm text-[var(--muted)]">
+            Du
+            <input
+              type="date"
+              name="du"
+              defaultValue={periode.cle === "perso" ? (periode.debut ?? "") : ""}
+              className="input w-auto py-1 text-sm"
+            />
+          </label>
+          <label className="flex items-center gap-1 text-sm text-[var(--muted)]">
+            au
+            <input
+              type="date"
+              name="au"
+              defaultValue={periode.cle === "perso" ? (periode.fin ?? "") : ""}
+              className="input w-auto py-1 text-sm"
+            />
+          </label>
+          <button type="submit" className="btn btn-sm btn-secondary">
+            Appliquer
+          </button>
+        </form>
+        {!toutePeriode && (
+          <p className="w-full text-xs text-[var(--muted)]">
+            {periode.libelle} · les suivis de boutique étant mensuels, chaque
+            mois touché par la période est compté en entier.
+          </p>
+        )}
+      </div>
+
       {/* Cartes statistiques */}
       <div className="grid gap-4 grid-cols-2 lg:grid-cols-4 mb-6">
         <StatCard
-          titre="CA total"
+          titre={toutePeriode ? "CA total" : "CA de la période"}
           valeur={formatMontant(caTotal)}
           sousTitre={`${venduTotal} articles vendus · ${formatMontant(
             venduTotal ? caTotal / venduTotal : 0,
@@ -400,7 +498,7 @@ export default async function DashboardPage({
         <StatCard
           titre={categorie ? `Articles · ${libelleFiltre ?? categorie}` : "Articles"}
           valeur={String(nbArticles)}
-          sousTitre={`${envoyeTotal} envoyés au total`}
+          sousTitre={`${envoyeTotal} envoyés ${toutePeriode ? "au total" : "sur la période"}`}
         />
       </div>
 
@@ -421,7 +519,7 @@ export default async function DashboardPage({
             sousTitre="Fabrication des articles vendus"
           />
           <StatCard
-            titre="Net total"
+            titre={toutePeriode ? "Net total" : "Net de la période"}
             valeur={formatMontant(caTotal - fraisTotal - materielTotal)}
             sousTitre="CA − frais de vente − matériel"
             accent
@@ -434,12 +532,23 @@ export default async function DashboardPage({
         </div>
       )}
 
-      {aucuneDonnee && categorie ? (
+      {aucuneDonnee && !toutePeriode && !aucuneDonneeJamais ? (
+        <div className="card p-10 text-center">
+          <p className="text-[var(--muted)]">
+            Aucune vente ni envoi
+            {categorie ? ` pour la catégorie « ${libelleFiltre ?? categorie} »` : ""}{" "}
+            sur cette période ({periode.libelle.toLowerCase()}).
+          </p>
+          <Link href={lien({ periode: {} })} className="btn btn-secondary mt-4">
+            Voir depuis le début
+          </Link>
+        </div>
+      ) : aucuneDonnee && categorie ? (
         <div className="card p-10 text-center">
           <p className="text-[var(--muted)]">
             Aucune vente ni envoi pour la catégorie « {libelleFiltre ?? categorie} ».
           </p>
-          <Link href="/" className="btn btn-secondary mt-4">
+          <Link href={lien({ categorie: null })} className="btn btn-secondary mt-4">
             Voir toutes les catégories
           </Link>
         </div>
@@ -470,14 +579,14 @@ export default async function DashboardPage({
             <div className="card p-5 lg:col-span-2">
               <h2 className="font-semibold mb-1">Chiffre d&apos;affaires mensuel</h2>
               <p className="text-sm text-[var(--muted)] mb-4">
-                12 derniers mois (barres : CA, ligne : quantités vendues)
+                {periode.libelle} (barres : CA, ligne : quantités vendues)
               </p>
               <GraphiqueMensuel data={serieMois} />
             </div>
             <div className="card p-5">
               <h2 className="font-semibold mb-1">CA par boutique et marché</h2>
               <p className="text-sm text-[var(--muted)] mb-4">
-                Depuis le début (bleu : bénéfice, barre entière : CA)
+                {periode.libelle} (bleu : bénéfice, barre entière : CA)
               </p>
               <GraphiqueBoutiquesBenefice data={parBoutique} />
             </div>
@@ -488,7 +597,7 @@ export default async function DashboardPage({
             <div className="card p-5 mb-6">
               <h2 className="font-semibold mb-1">CA par catégorie</h2>
               <p className="text-sm text-[var(--muted)] mb-4">
-                Depuis le début — cliquez sur une catégorie en haut pour filtrer
+                {periode.libelle} — cliquez sur une catégorie en haut pour filtrer
               </p>
               <GraphiqueBoutiques data={parCategorie} />
             </div>
@@ -506,24 +615,28 @@ export default async function DashboardPage({
           </div>
           <div className="grid gap-4 grid-cols-2 lg:grid-cols-4 mb-6">
             <StatCard
-              titre="Envoyé total"
+              titre={toutePeriode ? "Envoyé total" : "Envoyé sur la période"}
               valeur={String(envoyeTotal)}
               sousTitre="Articles expédiés"
             />
             <StatCard
               titre="Vendu en boutique"
               valeur={String(venduBoutiques)}
-              sousTitre="Articles vendus en boutique"
+              sousTitre={
+                toutePeriode
+                  ? "Articles vendus en boutique"
+                  : "Articles vendus en boutique sur la période"
+              }
             />
             <StatCard
               titre="Stock restant"
               valeur={String(resteTotal)}
-              sousTitre="Envoyé non vendu"
+              sousTitre={toutePeriode ? "Envoyé non vendu" : "Envoyé non vendu, à ce jour"}
             />
             <StatCard
               titre="Taux d'écoulement"
               valeur={`${tauxEcoulement} %`}
-              sousTitre="Vendu / envoyé"
+              sousTitre={toutePeriode ? "Vendu / envoyé" : "Vendu / envoyé, à ce jour"}
               accent
             />
           </div>
@@ -531,14 +644,14 @@ export default async function DashboardPage({
             <div className="card p-5">
               <h2 className="font-semibold mb-1">Flux mensuel envoyé / vendu</h2>
               <p className="text-sm text-[var(--muted)] mb-4">
-                12 derniers mois (quantités)
+                {periode.libelle} (quantités)
               </p>
               <GraphiqueFluxStock data={serieFlux} />
             </div>
             <div className="card p-5">
               <h2 className="font-semibold mb-1">Stock restant par article</h2>
               <p className="text-sm text-[var(--muted)] mb-4">
-                Top 8 (vert : vendu, orange : reste)
+                Top 8 à ce jour (vert : vendu, orange : reste)
               </p>
               <GraphiqueStockArticles data={stockArticles} />
             </div>

@@ -185,6 +185,7 @@ export type VenteMarcheArticle = {
   marcheId: number;
   marche: string;
   mois: string; // "YYYY-MM" du début du marché
+  jour: string; // "YYYY-MM-DD" du début du marché
   prixInscription: number;
   articleId: number | null;
   nom: string;
@@ -201,6 +202,7 @@ export async function ventesMarchesParArticle(): Promise<{
     id: number;
     nom: string;
     mois: string;
+    jour: string;
     prixInscription: number;
     fraisCarte: number;
   }[];
@@ -220,6 +222,7 @@ export async function ventesMarchesParArticle(): Promise<{
       marcheId: m.id,
       marche: m.nom,
       mois: m.dateDebut.toISOString().slice(0, 7),
+      jour: m.dateDebut.toISOString().slice(0, 10),
       prixInscription: m.prixInscription,
     };
     for (const v of m.ventes)
@@ -266,6 +269,7 @@ export async function ventesMarchesParArticle(): Promise<{
       id: m.id,
       nom: m.nom,
       mois: m.dateDebut.toISOString().slice(0, 7),
+      jour: m.dateDebut.toISOString().slice(0, 10),
       prixInscription: m.prixInscription,
       fraisCarte: montantFraisCarte(caCarte(m.paniers), m.fraisCarte),
     })),
