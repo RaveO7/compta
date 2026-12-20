@@ -14,10 +14,10 @@ export type PeriodeVue = {
 };
 
 export const CHOIX_PERIODE: { cle: Exclude<ClePeriode, "perso">; libelle: string; titre: string }[] = [
-  { cle: "max", libelle: "Max", titre: "Depuis le début" },
-  { cle: "an", libelle: "1 an", titre: "Les 12 derniers mois, mois en cours compris" },
-  { cle: "mois", libelle: "1 mois", titre: "Le mois en cours" },
-  { cle: "jour", libelle: "1 jour", titre: "Aujourd'hui" },
+  { cle: "jour", libelle: "Aujourd'hui", titre: "Les ventes du jour" },
+  { cle: "mois", libelle: "Ce mois-ci", titre: "Du 1er du mois à aujourd'hui" },
+  { cle: "an", libelle: "12 mois", titre: "Les 12 derniers mois, mois en cours compris" },
+  { cle: "max", libelle: "Tout", titre: "Depuis le début" },
 ];
 
 function libelleDates(debut: string | null, fin: string | null): string {
@@ -69,8 +69,10 @@ export function jourDansPeriode(jour: string, p: PeriodeVue): boolean {
   return (!p.debut || jour >= p.debut) && (!p.fin || jour <= p.fin);
 }
 
-// Un mois "YYYY-MM" est compté s'il recoupe la période
+// Un mois "YYYY-MM" est compté s'il recoupe la période. Sur « Aujourd'hui »,
+// aucun : un suivi mensuel ne dit rien des ventes du jour.
 export function moisDansPeriodeVue(mois: string, p: PeriodeVue): boolean {
+  if (p.cle === "jour") return false;
   return (
     (!p.debut || mois >= p.debut.slice(0, 7)) &&
     (!p.fin || mois <= p.fin.slice(0, 7))

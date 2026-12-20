@@ -24,10 +24,20 @@ export function moisDe(d: DateBrute): string {
   return jour(d).slice(0, 7);
 }
 
-// Date du jour, heure locale
+// Jour "YYYY-MM-DD" d'un instant, à l'heure de Paris (le serveur tourne en UTC)
+const FORMAT_JOUR_PARIS = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Europe/Paris",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+export function jourParis(instant: Date): string {
+  return FORMAT_JOUR_PARIS.format(instant);
+}
+
+// Date du jour, heure de Paris
 export function aujourdhui(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return jourParis(new Date());
 }
 
 // Saisie "YYYY-MM-DD" → Date à minuit UTC (attendue par @db.Date), null si invalide
