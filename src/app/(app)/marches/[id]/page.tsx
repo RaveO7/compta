@@ -18,6 +18,7 @@ import {
   estPack,
   estSticker,
   libelleDates,
+  regrouperStickers,
   totalPanier as totalVente,
 } from "@/lib/marche";
 
@@ -358,20 +359,57 @@ export default function MarchePage() {
 
   // ---- Caisse ----
 
+  // Stickers regroupés automatiquement en lots dans la caisse (catégorie
+  // « Stickers », sans les packs)
+  const enLotAuto = useMemo(
+    () =>
+      new Set(
+        lignes
+          .filter((l) => estSticker(l.categorie) && !estPack(l.nom))
+          .map((l) => l.articleId),
+      ),
+    [lignes],
+  );
+
+  // Dès qu'il y a 3 stickers à l'unité dans la vente, ils deviennent un lot
+  // (7 stickers : 2 lots de 3 + 1 à l'unité)
+  function regrouper(pieces: PiecePanier[]) {
+    const r = regrouperStickers(pieces, enLotAuto);
+    setPanier(r.pieces);
+    if (r.lots.length === 0) return;
+    const nouveaux = r.lots.map((stickers) => ({
+      cle: ++cleLotRef.current,
+      prix: String(marche?.prixLot ?? 7),
+      stickers,
+    }));
+    setPanierLots((p) => [...p, ...nouveaux]);
+  }
+
   function ajouter(articleId: number) {
     setDerniere(null);
-    setPanier((p) =>
-      p.some((l) => l.articleId === articleId)
-        ? p.map((l) =>
+    // Un lot ajouté à la main et pas encore rempli prend le sticker
+    const incomplet = enLotAuto.has(articleId)
+      ? panierLots.find((l) => l.stickers.includes(null))
+      : undefined;
+    if (incomplet) {
+      const i = incomplet.stickers.indexOf(null);
+      modifierLotPanier(incomplet.cle, {
+        stickers: incomplet.stickers.map((x, j) => (j === i ? articleId : x)),
+      });
+      return;
+    }
+    regrouper(
+      panier.some((l) => l.articleId === articleId)
+        ? panier.map((l) =>
             l.articleId === articleId ? { ...l, quantite: l.quantite + 1 } : l,
           )
-        : [...p, { articleId, quantite: 1 }],
+        : [...panier, { articleId, quantite: 1 }],
     );
   }
 
   function modifierPiece(articleId: number, quantite: number) {
-    setPanier((p) =>
-      p
+    regrouper(
+      panier
         .map((l) => (l.articleId === articleId ? { ...l, quantite } : l))
         .filter((l) => l.quantite > 0),
     );
@@ -804,6 +842,7 @@ export default function MarchePage() {
             ) : (
               <p className="text-sm text-[var(--muted)]">
                 Touchez un article ou un lot de stickers pour l&apos;ajouter.
+                {TAILLE_LOT} stickers forment un lot automatiquement.
               </p>
             )
           ) : (
